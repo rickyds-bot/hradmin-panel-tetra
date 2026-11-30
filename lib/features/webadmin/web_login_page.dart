@@ -1,6 +1,7 @@
 import 'dart:async'; // Tambahkan ini untuk menggunakan StreamSubscription
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../auth/register_page.dart';
 import 'web_auth_gate.dart';
 //import 'package:mobile_absensi/features/core/utils/app_logger.dart';
 
@@ -15,6 +16,7 @@ class _WebLoginPageState extends State<WebLoginPage> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _isLoading = false;
+  bool _registering = false; // abaikan event sesi saat halaman Daftar terbuka
 
   // Tambahkan variabel untuk memantau status sesi
   late final StreamSubscription<AuthState> _authStateSubscription;
@@ -26,6 +28,7 @@ class _WebLoginPageState extends State<WebLoginPage> {
     // Dengarkan status otentikasi saat halaman ini pertama kali dimuat (saat refresh)
     _authStateSubscription =
         Supabase.instance.client.auth.onAuthStateChange.listen((data) {
+      if (_registering) return;
       final AuthChangeEvent event = data.event;
       final Session? session = data.session;
 
@@ -51,6 +54,21 @@ class _WebLoginPageState extends State<WebLoginPage> {
     _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
+  }
+
+  Future<void> _openRegister() async {
+    _registering = true;
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (context) => RegisterPage()),
+    );
+    _registering = false;
+    if (!mounted) return;
+    // Kalau konfirmasi email nonaktif, user langsung punya sesi setelah daftar
+    if (Supabase.instance.client.auth.currentSession != null) {
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(builder: (context) => const WebAuthGate()),
+      );
+    }
   }
 
   Future<void> _loginAdmin() async {
@@ -206,6 +224,14 @@ class _WebLoginPageState extends State<WebLoginPage> {
                               fontWeight: FontWeight.bold,
                             ),
                           ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton(
+                    onPressed: _isLoading ? null : _openRegister,
+                    child: const Text(
+                      'Belum punya akun? Daftar Baru',
+                      style: TextStyle(fontSize: 12),
+                    ),
                   ),
                 ],
               ),

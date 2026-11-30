@@ -270,117 +270,123 @@ class _RegisterPageState extends State<RegisterPage> {
       appBar: AppBar(title: const Text("Registrasi Karyawan")),
       body: _isLoadingData
           ? const Center(child: CircularProgressIndicator())
-          : SingleChildScrollView(
-              padding: const EdgeInsets.all(24.0),
-              child: Column(
-                children: [
-                  TextField(
-                    controller: _fullNameCtrl,
-                    decoration: const InputDecoration(
-                      labelText: "Nama Lengkap (Wajib)",
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _nikCtrl,
-                    decoration: const InputDecoration(
-                      labelText: "NIK (Opsional)",
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<dynamic>(
-                    decoration: const InputDecoration(
-                      labelText: "Divisi",
-                      border: OutlineInputBorder(),
-                    ),
-                    value: _selectedDepartmentId,
-                    items: _departments
-                        .map(
-                          (d) => DropdownMenuItem<dynamic>(
-                            value: d['id'],
-                            child: Text(d['name']),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: (val) =>
-                        setState(() => _selectedDepartmentId = val),
-                  ),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<dynamic>(
-                    decoration: const InputDecoration(
-                      labelText: "Role",
-                      border: OutlineInputBorder(),
-                    ),
-                    value: _selectedPositionId,
-                    items: _positions
-                        .map(
-                          (p) => DropdownMenuItem<dynamic>(
-                            value: p['id'],
-                            child: Text(p['name']),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: (val) =>
-                        setState(() => _selectedPositionId = val),
-                  ),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    decoration: const InputDecoration(
-                      labelText: "Status Kerja (Wajib)",
-                      border: OutlineInputBorder(),
-                    ),
-                    value: _selectedStatus,
-                    items: _statusKerjaOptions
-                        .map(
-                          (s) => DropdownMenuItem<String>(
-                            value: s,
-                            child: Text(s),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: (val) => setState(() => _selectedStatus = val),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _tanggalMasukCtrl,
-                    readOnly: true,
-                    decoration: const InputDecoration(
-                      labelText: "Tanggal Join (Wajib)",
-                      prefixIcon: Icon(Icons.calendar_today),
-                      border: OutlineInputBorder(),
-                    ),
-                    onTap: () => _pilihTanggal(context),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _emailCtrl,
-                    decoration: const InputDecoration(
-                      labelText: "Email (Wajib)",
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _passwordCtrl,
-                    obscureText: true,
-                    decoration: const InputDecoration(
-                      labelText: "Password (Wajib)",
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  _isSubmitting
-                      ? const CircularProgressIndicator()
-                      : ElevatedButton(
-                          onPressed: _register,
-                          child: const Text(
-                            "Daftar",
-                            style: TextStyle(fontSize: 16),
-                          ),
+          : Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 480),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(24.0),
+                  child: Column(
+                    children: [
+                      TextField(
+                        controller: _fullNameCtrl,
+                        decoration: const InputDecoration(
+                          labelText: "Nama Lengkap (Wajib)",
+                          border: OutlineInputBorder(),
                         ),
-                ],
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _nikCtrl,
+                        decoration: const InputDecoration(
+                          labelText: "NIK (Opsional)",
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<dynamic>(
+                        decoration: const InputDecoration(
+                          labelText: "Divisi",
+                          border: OutlineInputBorder(),
+                        ),
+                        value: _selectedDepartmentId,
+                        items: _departments
+                            .map(
+                              (d) => DropdownMenuItem<dynamic>(
+                                value: d['id'],
+                                child: Text(d['name']),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: (val) =>
+                            setState(() => _selectedDepartmentId = val),
+                      ),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<dynamic>(
+                        decoration: const InputDecoration(
+                          labelText: "Role",
+                          border: OutlineInputBorder(),
+                        ),
+                        value: _selectedPositionId,
+                        items: _positions
+                            .map(
+                              (p) => DropdownMenuItem<dynamic>(
+                                value: p['id'],
+                                child: Text(p['name']),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: (val) =>
+                            setState(() => _selectedPositionId = val),
+                      ),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<String>(
+                        decoration: const InputDecoration(
+                          labelText: "Status Kerja (Wajib)",
+                          border: OutlineInputBorder(),
+                        ),
+                        value: _selectedStatus,
+                        items: _statusKerjaOptions
+                            .map(
+                              (s) => DropdownMenuItem<String>(
+                                value: s,
+                                child: Text(s),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: (val) =>
+                            setState(() => _selectedStatus = val),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _tanggalMasukCtrl,
+                        readOnly: true,
+                        decoration: const InputDecoration(
+                          labelText: "Tanggal Join (Wajib)",
+                          prefixIcon: Icon(Icons.calendar_today),
+                          border: OutlineInputBorder(),
+                        ),
+                        onTap: () => _pilihTanggal(context),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _emailCtrl,
+                        decoration: const InputDecoration(
+                          labelText: "Email (Wajib)",
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _passwordCtrl,
+                        obscureText: true,
+                        decoration: const InputDecoration(
+                          labelText: "Password (Wajib)",
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                      _isSubmitting
+                          ? const CircularProgressIndicator()
+                          : ElevatedButton(
+                              onPressed: _register,
+                              child: const Text(
+                                "Daftar",
+                                style: TextStyle(fontSize: 16),
+                              ),
+                            ),
+                    ],
+                  ),
+                ),
               ),
             ),
     );
