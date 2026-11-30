@@ -22,6 +22,7 @@ class _RegisterPageState extends State<RegisterPage> {
 
   bool _isLoadingData = true;
   bool _isSubmitting = false;
+  bool _obscurePassword = true;
 
   final List<String> _statusKerjaOptions = ['Tetap', 'Kontrak', 'Magang'];
 
@@ -368,10 +369,22 @@ class _RegisterPageState extends State<RegisterPage> {
                       const SizedBox(height: 12),
                       TextField(
                         controller: _passwordCtrl,
-                        obscureText: true,
-                        decoration: const InputDecoration(
+                        obscureText: _obscurePassword,
+                        decoration: InputDecoration(
                           labelText: "Password (Wajib)",
-                          border: OutlineInputBorder(),
+                          border: const OutlineInputBorder(),
+                          suffixIcon: IconButton(
+                            tooltip: _obscurePassword
+                                ? 'Tampilkan password'
+                                : 'Sembunyikan password',
+                            icon: Icon(
+                              _obscurePassword
+                                  ? Icons.visibility_off_outlined
+                                  : Icons.visibility_outlined,
+                            ),
+                            onPressed: () => setState(
+                                () => _obscurePassword = !_obscurePassword),
+                          ),
                         ),
                       ),
                       const SizedBox(height: 24),

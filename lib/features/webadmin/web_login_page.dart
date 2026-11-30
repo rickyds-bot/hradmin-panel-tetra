@@ -16,6 +16,7 @@ class _WebLoginPageState extends State<WebLoginPage> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _isLoading = false;
+  bool _obscurePassword = true;
   bool _registering = false; // abaikan event sesi saat halaman Daftar terbuka
 
   // Tambahkan variabel untuk memantau status sesi
@@ -184,16 +185,32 @@ class _WebLoginPageState extends State<WebLoginPage> {
                   const SizedBox(height: 12),
                   TextField(
                     controller: _passwordController,
-                    obscureText: true,
+                    obscureText: _obscurePassword,
                     style: const TextStyle(fontSize: 13),
-                    decoration: const InputDecoration(
+                    onSubmitted: (_) {
+                      if (!_isLoading) _loginAdmin();
+                    },
+                    decoration: InputDecoration(
                       labelText: 'Password',
-                      labelStyle: TextStyle(fontSize: 12),
-                      border: OutlineInputBorder(),
-                      prefixIcon: Icon(Icons.lock, size: 18),
-                      contentPadding: EdgeInsets.symmetric(
+                      labelStyle: const TextStyle(fontSize: 12),
+                      border: const OutlineInputBorder(),
+                      prefixIcon: const Icon(Icons.lock, size: 18),
+                      contentPadding: const EdgeInsets.symmetric(
                         horizontal: 12,
                         vertical: 12,
+                      ),
+                      suffixIcon: IconButton(
+                        tooltip: _obscurePassword
+                            ? 'Tampilkan password'
+                            : 'Sembunyikan password',
+                        icon: Icon(
+                          _obscurePassword
+                              ? Icons.visibility_off_outlined
+                              : Icons.visibility_outlined,
+                          size: 18,
+                        ),
+                        onPressed: () => setState(
+                            () => _obscurePassword = !_obscurePassword),
                       ),
                     ),
                   ),
