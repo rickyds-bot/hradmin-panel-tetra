@@ -902,7 +902,7 @@ class _CutiHistoryState extends State<_CutiHistory> {
           .select('*')
           .eq('user_id', uid)
           .order('created_at', ascending: false)
-          .limit(15);
+          .limit(30);
       final names = await portalLoadNames(data.map((r) => r['approved_by']));
       if (!mounted) return;
       setState(() {
@@ -974,7 +974,7 @@ class _LemburHistoryState extends State<_LemburHistory> {
           .select('*')
           .eq('user_id', uid)
           .order('created_at', ascending: false)
-          .limit(15);
+          .limit(30);
       final names = await portalLoadNames(data.map((r) => r['approved_by']));
       if (!mounted) return;
       setState(() {

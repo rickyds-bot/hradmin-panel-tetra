@@ -1828,7 +1828,7 @@ class _RiwayatCutiListState extends State<RiwayatCutiList> {
           .select('*')
           .eq('user_id', widget.userId)
           .order('created_at', ascending: false)
-          .limit(15);
+          .limit(30);
 
       Set<int> approverIds = {};
       for (var row in data) {
@@ -2514,7 +2514,7 @@ class _RiwayatLemburListState extends State<RiwayatLemburList> {
           .select('*')
           .eq('user_id', widget.userId)
           .order('created_at', ascending: false)
-          .limit(15);
+          .limit(30);
 
       Set<int> approverIds = {};
       for (var row in data) {

@@ -5,8 +5,6 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:image/image.dart' as img;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-// Fungsi & widget bersama untuk Portal Web karyawan (Absen, Pengajuan, Riwayat).
-
 const List<String> kPortalBulan = [
   'Januari',
   'Februari',
