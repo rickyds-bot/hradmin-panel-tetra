@@ -3360,7 +3360,7 @@ class _ManagerApprovalTabState extends State<ManagerApprovalTab> {
         if (!snapshot.hasData || snapshot.data!.isEmpty)
           return const Center(child: Text("Tidak ada pengajuan cuti."));
 
-        final list = snapshot.data!.take(15).toList();
+        final list = snapshot.data!.take(30).toList();
         return ListView.builder(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           itemCount: list.length,

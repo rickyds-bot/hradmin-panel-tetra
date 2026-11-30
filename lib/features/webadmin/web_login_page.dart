@@ -157,16 +157,16 @@ class _WebLoginPageState extends State<WebLoginPage> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 14),
-                  const Text(
-                    '--- Portal Web Tetra ---',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.grey,
-                    ),
-                  ),
+                  //const SizedBox(height: 14),
+                  //const Text(
+                  //  '--- Portal Web Tetra ---',
+                  //  textAlign: TextAlign.center,
+                  //  style: TextStyle(
+                  //    fontSize: 14,
+                  //    fontWeight: FontWeight.w600,
+                  //    color: Colors.grey,
+                  //  ),
+                  //),
                   const SizedBox(height: 24),
                   TextField(
                     controller: _emailController,
