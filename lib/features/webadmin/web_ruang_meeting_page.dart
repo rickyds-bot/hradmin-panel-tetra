@@ -90,13 +90,25 @@ class WebRuangMeetingPage extends StatefulWidget {
 
   /// Padding konten. Web memakai default 24; mobile bisa mengirim nilai lebih kecil.
   final EdgeInsets? padding;
-  const WebRuangMeetingPage({super.key, this.isAdmin = false, this.padding});
+
+  /// true = switch Ruang Meeting/Kendaraan memakai TabBar (gaya sama dengan
+  /// tab Pengajuan di admin mobile). false = SegmentedButton (default, web).
+  final bool tabStyleSwitch;
+  const WebRuangMeetingPage({
+    super.key,
+    this.isAdmin = false,
+    this.padding,
+    this.tabStyleSwitch = false,
+  });
 
   @override
   State<WebRuangMeetingPage> createState() => _WebRuangMeetingPageState();
 }
 
-class _WebRuangMeetingPageState extends State<WebRuangMeetingPage> {
+class _WebRuangMeetingPageState extends State<WebRuangMeetingPage>
+    with SingleTickerProviderStateMixin {
+  late final TabController _typeTabController =
+      TabController(length: 2, vsync: this);
   bool _loading = true;
   String? _error;
   List<_Room> _allRooms = [];
@@ -144,6 +156,12 @@ class _WebRuangMeetingPageState extends State<WebRuangMeetingPage> {
     _month = DateTime.utc(now.year, now.month, 1);
     _selectedDay = DateTime.utc(now.year, now.month, now.day);
     _load();
+  }
+
+  @override
+  void dispose() {
+    _typeTabController.dispose();
+    super.dispose();
   }
 
   Color _roomColor(dynamic roomId) {
@@ -278,13 +296,15 @@ class _WebRuangMeetingPageState extends State<WebRuangMeetingPage> {
       );
     }
 
-    return SingleChildScrollView(
+    final content = SingleChildScrollView(
       padding: widget.padding ?? const EdgeInsets.all(24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _buildTypeSwitch(),
-          const SizedBox(height: 16),
+          if (!widget.tabStyleSwitch) ...[
+            _buildTypeSwitch(),
+            const SizedBox(height: 16),
+          ],
           _buildHeader(),
           const SizedBox(height: 16),
           _buildTodayStatus(),
@@ -311,6 +331,31 @@ class _WebRuangMeetingPageState extends State<WebRuangMeetingPage> {
           }),
         ],
       ),
+    );
+
+    if (!widget.tabStyleSwitch) return content;
+    return Column(
+      children: [
+        _buildTypeTabBar(),
+        Expanded(child: content),
+      ],
+    );
+  }
+
+  /// Gaya sama dengan TabBar di PengajuanTab (admin_page.dart).
+  Widget _buildTypeTabBar() {
+    return TabBar(
+      controller: _typeTabController,
+      labelColor: Colors.blue,
+      labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+      tabs: const [
+        Tab(text: 'Ruang Meeting'),
+        Tab(text: 'Kendaraan'),
+      ],
+      onTap: (i) => setState(() {
+        _type = i == 0 ? 'room' : 'vehicle';
+        _roomFilter = null;
+      }),
     );
   }
 

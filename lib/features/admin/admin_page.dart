@@ -487,6 +487,7 @@ class _AdminPageState extends State<AdminPage> {
                   WebRuangMeetingPage(
                     isAdmin: true,
                     padding: EdgeInsets.all(12),
+                    tabStyleSwitch: true,
                   ),
                 ],
               ),
