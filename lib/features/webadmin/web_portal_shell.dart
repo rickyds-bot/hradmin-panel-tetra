@@ -28,7 +28,7 @@ class _WebPortalShellState extends State<WebPortalShell> {
     _NavItem(Icons.fingerprint, Icons.fingerprint, 'Absen'),
     _NavItem(Icons.assignment_outlined, Icons.assignment, 'Pengajuan'),
     _NavItem(Icons.event_available_outlined, Icons.event_available, 'Booking'),
-    _NavItem(Icons.person_outline, Icons.person, 'Profil'),
+    _NavItem(Icons.person_outline, Icons.person, 'Profile'),
   ];
 
   late Future<Map<String, dynamic>?> _future;
