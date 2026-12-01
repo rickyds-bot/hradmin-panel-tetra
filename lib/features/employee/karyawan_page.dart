@@ -25,6 +25,47 @@ import 'register_face_page.dart';
 import 'package:flutter_html/flutter_html.dart' hide Marker;
 
 // ============================================================================
+// --- GAYA FORM PENGAJUAN (DISAMAKAN DENGAN PORTAL WEB) ---
+// ============================================================================
+InputDecoration _formDeco(String label) {
+  OutlineInputBorder b(Color c, [double w = 1]) => OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: BorderSide(color: c, width: w),
+      );
+  return InputDecoration(
+    labelText: label,
+    labelStyle: const TextStyle(fontSize: 12),
+    filled: true,
+    fillColor: Colors.grey.shade50,
+    isDense: true,
+    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+    border: b(Colors.grey.shade300),
+    enabledBorder: b(Colors.grey.shade300),
+    focusedBorder: b(Colors.blue.shade600, 1.4),
+  );
+}
+
+ButtonStyle _formOutlinedStyle({
+  Color? borderColor,
+  double minWidth = double.infinity,
+}) =>
+    OutlinedButton.styleFrom(
+      minimumSize: Size(minWidth, 46),
+      textStyle: const TextStyle(fontSize: 13),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      side: borderColor != null ? BorderSide(color: borderColor) : null,
+    );
+
+Widget _formTitle(String text, IconData icon) => Row(
+      children: [
+        Icon(icon, size: 18, color: Colors.blue.shade800),
+        const SizedBox(width: 8),
+        Text(text,
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+      ],
+    );
+
+// ============================================================================
 // --- 1. CLASS UTAMA (KARYAWAN PAGE DENGAN GOJEK STYLE BOTTOM NAV) ---
 // ============================================================================
 class KaryawanPage extends StatefulWidget {
@@ -422,7 +463,7 @@ class _AbsensiKaryawanTabState extends State<AbsensiKaryawanTab> {
   bool _isLoadingMap = true;
 
   // --- PERUBAHAN: Menambahkan variabel tipe peta (Default: Satellite) ---
-  MapType _currentMapType = MapType.satellite;
+  MapType _currentMapType = MapType.normal;
 
   late Future<List<Map<String, dynamic>>> _historyFuture;
 
@@ -1548,103 +1589,101 @@ class _CutiKaryawanTabState extends State<CutiKaryawanTab> {
                 color: Colors.teal.shade50,
                 elevation: 0,
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(14),
                   side: BorderSide(color: Colors.teal.shade200),
                 ),
-                child: Column(
-                  children: [
-                    ListTile(
-                      leading:
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
                           const Icon(Icons.info_outline, color: Colors.teal),
-                      title: const Text("Jumlah Cuti Tahunan"),
-                      trailing: Text("$_remainingLeave Hari",
-                          style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 16,
-                              color: Colors.teal)),
-                    ),
-                    if (_nextResetDate != null)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                        child: Text(
-                            "Sisa cuti reset pada: ${DateFormat('dd-MM-yyyy').format(_nextResetDate!)}",
-                            style: const TextStyle(
-                                fontSize: 11,
-                                color: Colors.teal,
-                                fontWeight: FontWeight.bold),
-                            textAlign: TextAlign.center),
+                          const SizedBox(width: 10),
+                          const Expanded(
+                            child: Text("Jumlah Cuti Tahunan",
+                                style: TextStyle(fontSize: 13)),
+                          ),
+                          Text("$_remainingLeave Hari",
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 15,
+                                  color: Colors.teal)),
+                        ],
                       ),
-                  ],
+                      if (_nextResetDate != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Text(
+                              "Sisa cuti reset pada: ${DateFormat('dd-MM-yyyy').format(_nextResetDate!)}",
+                              style: const TextStyle(
+                                  fontSize: 11,
+                                  color: Colors.teal,
+                                  fontWeight: FontWeight.bold),
+                              textAlign: TextAlign.center),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16.0),
               child: Card(
-                elevation: 8,
-                shadowColor: Colors.black.withOpacity(0.3),
+                color: Colors.white,
+                surfaceTintColor: Colors.transparent,
+                elevation: 3,
+                shadowColor: Colors.black.withOpacity(0.15),
                 shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(15)),
+                  borderRadius: BorderRadius.circular(14),
+                  side: BorderSide(color: Colors.grey.shade200),
+                ),
                 child: Padding(
                   padding: const EdgeInsets.all(16.0),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text("Form Pengajuan",
-                          style: TextStyle(
-                              fontWeight: FontWeight.bold, fontSize: 16)),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: RadioListTile<String>(
-                              contentPadding: EdgeInsets.zero,
-                              title: const Text("Cuti",
-                                  style: TextStyle(fontSize: 14)),
-                              value: "Cuti",
-                              groupValue: _mode,
-                              onChanged: (val) => setState(() {
-                                _mode = val!;
-                                _selectedLeaveType = null;
-                                _lampiran = null;
-                                _dateRange = null;
-                              }),
-                            ),
+                      _formTitle("Form Pengajuan", Icons.edit_calendar),
+                      const SizedBox(height: 14),
+                      SizedBox(
+                        width: double.infinity,
+                        child: SegmentedButton<String>(
+                          style: ButtonStyle(
+                            textStyle: WidgetStateProperty.all(
+                                const TextStyle(fontSize: 13)),
                           ),
-                          Expanded(
-                            child: RadioListTile<String>(
-                              contentPadding: EdgeInsets.zero,
-                              title: const Text("Izin/Sakit",
-                                  style: TextStyle(fontSize: 14)),
-                              value: "Izin",
-                              groupValue: _mode,
-                              onChanged: (val) => setState(() {
-                                _mode = val!;
-                                _selectedLeaveType = null;
-                                _dateRange = null;
-                              }),
-                            ),
-                          ),
-                        ],
+                          segments: const [
+                            ButtonSegment(value: 'Cuti', label: Text('Cuti')),
+                            ButtonSegment(
+                                value: 'Izin', label: Text('Izin / Sakit')),
+                          ],
+                          selected: {_mode},
+                          onSelectionChanged: (v) => setState(() {
+                            _mode = v.first;
+                            _selectedLeaveType = null;
+                            _lampiran = null;
+                            _dateRange = null;
+                          }),
+                        ),
                       ),
-                      const SizedBox(height: 5),
+                      const SizedBox(height: 14),
                       DropdownButtonFormField<String>(
                         value: _selectedLeaveType,
-                        decoration: InputDecoration(
-                          labelText:
-                              _mode == 'Cuti' ? "Jenis Cuti" : "Kategori Izin",
-                          border: const OutlineInputBorder(),
-                          contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 12, vertical: 12),
-                        ),
+                        isExpanded: true,
+                        style: const TextStyle(
+                            fontSize: 13, color: Colors.black87),
+                        decoration: _formDeco(
+                            _mode == 'Cuti' ? "Jenis Cuti" : "Kategori Izin"),
                         items: currentOptions
                             .map((type) => DropdownMenuItem(
-                                value: type, child: Text(type)))
+                                value: type,
+                                child: Text(type,
+                                    style: const TextStyle(fontSize: 13))))
                             .toList(),
                         onChanged: (val) =>
                             setState(() => _selectedLeaveType = val),
                       ),
-                      const SizedBox(height: 15),
+                      const SizedBox(height: 14),
                       if (_selectedLeaveType == 'Izin Sakit') ...[
                         OutlinedButton.icon(
                           onPressed: _pickLampiran,
@@ -1658,17 +1697,14 @@ class _CutiKaryawanTabState extends State<CutiKaryawanTab> {
                           label: Text(_lampiran == null
                               ? "Unggah Surat Dokter (Wajib)"
                               : "Surat Dokter Dilampirkan"),
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size(double.infinity, 45),
-                            side: BorderSide(
-                                color: _lampiran == null
-                                    ? Colors.blue
-                                    : Colors.green),
-                          ),
+                          style: _formOutlinedStyle(
+                              borderColor: _lampiran == null
+                                  ? Colors.blue
+                                  : Colors.green),
                         ),
                         const SizedBox(height: 15),
                       ],
-                      ElevatedButton.icon(
+                      OutlinedButton.icon(
                         onPressed: () async {
                           if (_selectedLeaveType == null) {
                             ScaffoldMessenger.of(context).showSnackBar(
@@ -1718,7 +1754,7 @@ class _CutiKaryawanTabState extends State<CutiKaryawanTab> {
                               setState(() => _dateRange = picked);
                           }
                         },
-                        icon: const Icon(Icons.calendar_today),
+                        icon: const Icon(Icons.calendar_today, size: 18),
                         label: Text(
                           _dateRange == null
                               ? (_selectedLeaveType == 'Cuti Melahirkan'
@@ -1726,8 +1762,7 @@ class _CutiKaryawanTabState extends State<CutiKaryawanTab> {
                                   : "Pilih Rentang Tanggal")
                               : "${DateFormat('dd-MM-yyyy').format(_dateRange!.start)} s/d ${DateFormat('dd-MM-yyyy').format(_dateRange!.end)}",
                         ),
-                        style: ElevatedButton.styleFrom(
-                            minimumSize: const Size(double.infinity, 45)),
+                        style: _formOutlinedStyle(),
                       ),
                       if (_mode == 'Cuti' &&
                           _selectedLeaveType == 'Cuti Tahunan')
@@ -1746,12 +1781,8 @@ class _CutiKaryawanTabState extends State<CutiKaryawanTab> {
                       const SizedBox(height: 15),
                       TextField(
                         controller: _reasonCtrl,
-                        decoration: const InputDecoration(
-                          labelText: "Keterangan/Alasan",
-                          border: OutlineInputBorder(),
-                          contentPadding: EdgeInsets.symmetric(
-                              horizontal: 12, vertical: 12),
-                        ),
+                        style: const TextStyle(fontSize: 13),
+                        decoration: _formDeco("Keterangan / Alasan"),
                         maxLines: 1,
                       ),
                       const SizedBox(height: 15),
@@ -1763,13 +1794,17 @@ class _CutiKaryawanTabState extends State<CutiKaryawanTab> {
                                 style: ElevatedButton.styleFrom(
                                   backgroundColor: Colors.teal.shade700,
                                   foregroundColor: Colors.white,
+                                  elevation: 0,
                                   padding:
-                                      const EdgeInsets.symmetric(vertical: 12),
+                                      const EdgeInsets.symmetric(vertical: 14),
+                                  shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10)),
                                 ),
                                 onPressed: () => _ajukanCuti(context),
                                 child: const Text("Kirim Pengajuan",
-                                    style:
-                                        TextStyle(fontWeight: FontWeight.bold)),
+                                    style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.bold)),
                               ),
                       ),
                     ],
@@ -2135,46 +2170,40 @@ class _LemburKaryawanTabState extends State<LemburKaryawanTab> {
         ),
         Column(
           children: [
-            // --- FORM PENGAJUAN LEMBUR (TETAP SEPERTI ASLINYA) ---
+            // --- FORM PENGAJUAN LEMBUR ---
             Padding(
               padding: const EdgeInsets.all(16.0),
               child: Card(
-                elevation: 8,
-                shadowColor: Colors.black.withOpacity(0.3),
+                color: Colors.white,
+                surfaceTintColor: Colors.transparent,
+                elevation: 3,
+                shadowColor: Colors.black.withOpacity(0.15),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(15),
+                  borderRadius: BorderRadius.circular(14),
+                  side: BorderSide(color: Colors.grey.shade200),
                 ),
                 child: Padding(
                   padding: const EdgeInsets.all(16.0),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        "Form Pengajuan Lembur",
-                        style: TextStyle(
-                            fontWeight: FontWeight.bold, fontSize: 16),
-                      ),
-                      const SizedBox(height: 15),
-                      ElevatedButton.icon(
+                      _formTitle("Form Pengajuan Lembur", Icons.more_time),
+                      const SizedBox(height: 14),
+                      OutlinedButton.icon(
                         onPressed: _pickDate,
-                        icon: const Icon(Icons.calendar_today),
+                        icon: const Icon(Icons.calendar_today, size: 18),
                         label: Text(
                           _selectedDate == null
                               ? "Pilih Tanggal Mulai Lembur"
                               : DateFormat('dd-MM-yyyy').format(_selectedDate!),
                         ),
-                        style: ElevatedButton.styleFrom(
-                          minimumSize: const Size(double.infinity, 45),
-                          backgroundColor: Colors.blue.shade50,
-                          foregroundColor: Colors.blue.shade900,
-                          elevation: 0,
-                        ),
+                        style: _formOutlinedStyle(),
                       ),
-                      const SizedBox(height: 15),
+                      const SizedBox(height: 12),
                       Row(
                         children: [
                           Expanded(
-                            child: ElevatedButton.icon(
+                            child: OutlinedButton.icon(
                               onPressed: () => _pickTime(isStart: true),
                               icon: const Icon(Icons.access_time, size: 18),
                               label: Text(
@@ -2182,16 +2211,12 @@ class _LemburKaryawanTabState extends State<LemburKaryawanTab> {
                                     ? "Jam Mulai"
                                     : "${_startTime!.hour.toString().padLeft(2, '0')}:${_startTime!.minute.toString().padLeft(2, '0')}",
                               ),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: Colors.blue.shade50,
-                                foregroundColor: Colors.blue.shade900,
-                                elevation: 0,
-                              ),
+                              style: _formOutlinedStyle(minWidth: 0),
                             ),
                           ),
                           const SizedBox(width: 10),
                           Expanded(
-                            child: ElevatedButton.icon(
+                            child: OutlinedButton.icon(
                               onPressed: () => _pickTime(isStart: false),
                               icon: const Icon(Icons.access_time_filled,
                                   size: 18),
@@ -2200,29 +2225,24 @@ class _LemburKaryawanTabState extends State<LemburKaryawanTab> {
                                     ? "Jam Selesai"
                                     : "${_endTime!.hour.toString().padLeft(2, '0')}:${_endTime!.minute.toString().padLeft(2, '0')}",
                               ),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: Colors.orange.shade50,
-                                foregroundColor: Colors.orange.shade900,
-                                elevation: 0,
-                              ),
+                              style: _formOutlinedStyle(minWidth: 0),
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 15),
+                      const SizedBox(height: 14),
                       TextField(
                         controller: _reasonCtrl,
-                        decoration: const InputDecoration(
-                          labelText: "Detail Pekerjaan Lembur",
-                          border: OutlineInputBorder(),
-                          contentPadding: EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 12,
-                          ),
-                        ),
+                        style: const TextStyle(fontSize: 13),
+                        decoration: _formDeco("Detail Pekerjaan Lembur"),
                         maxLines: 2,
                       ),
-                      const SizedBox(height: 15),
+                      const SizedBox(height: 6),
+                      const Text(
+                        "*Minimal lembur 60 menit. Satu tanggal hanya bisa 1 pengajuan.",
+                        style: TextStyle(fontSize: 11, color: Colors.black54),
+                      ),
+                      const SizedBox(height: 14),
                       SizedBox(
                         width: double.infinity,
                         child: _isSubmitting
@@ -2231,13 +2251,18 @@ class _LemburKaryawanTabState extends State<LemburKaryawanTab> {
                                 style: ElevatedButton.styleFrom(
                                   backgroundColor: Colors.blue.shade800,
                                   foregroundColor: Colors.white,
+                                  elevation: 0,
                                   padding:
-                                      const EdgeInsets.symmetric(vertical: 12),
+                                      const EdgeInsets.symmetric(vertical: 14),
+                                  shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10)),
                                 ),
                                 onPressed: () => _ajukanLembur(context),
                                 child: const Text(
                                   "Kirim Pengajuan Lembur",
-                                  style: TextStyle(fontWeight: FontWeight.bold),
+                                  style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.bold),
                                 ),
                               ),
                       ),
