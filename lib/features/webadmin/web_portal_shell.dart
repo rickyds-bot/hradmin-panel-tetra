@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'web_portal_absen.dart';
 import 'web_portal_pengajuan.dart';
+import 'web_portal_profil.dart';
 import 'web_ruang_meeting_page.dart';
 
 class _NavItem {
@@ -13,7 +14,7 @@ class _NavItem {
   const _NavItem(this.icon, this.selectedIcon, this.label);
 }
 
-/// Portal web untuk user biasa (non-admin): Absen, Pengajuan, Booking.
+/// Portal web untuk user biasa (non-admin): Absen, Pengajuan, Booking, Profil.
 class WebPortalShell extends StatefulWidget {
   final VoidCallback onLogout;
   const WebPortalShell({super.key, required this.onLogout});
@@ -27,9 +28,11 @@ class _WebPortalShellState extends State<WebPortalShell> {
     _NavItem(Icons.fingerprint, Icons.fingerprint, 'Absen'),
     _NavItem(Icons.assignment_outlined, Icons.assignment, 'Pengajuan'),
     _NavItem(Icons.event_available_outlined, Icons.event_available, 'Booking'),
+    _NavItem(Icons.person_outline, Icons.person, 'Profil'),
   ];
 
   late Future<Map<String, dynamic>?> _future;
+  Map<String, dynamic>? _user; // data terbaru setelah profil diperbarui
   int _index = 0;
 
   @override
@@ -49,14 +52,27 @@ class _WebPortalShellState extends State<WebPortalShell> {
     return row == null ? null : Map<String, dynamic>.from(row);
   }
 
+  Future<void> _refreshUser() async {
+    try {
+      final u = await _loadEmployee();
+      if (u != null && mounted) setState(() => _user = u);
+    } catch (_) {}
+  }
+
   Widget _page(Map<String, dynamic> user) {
     switch (_index) {
       case 0:
         return WebAbsenPage(userData: user);
       case 1:
         return WebPengajuanPage(userData: user);
-      default:
+      case 2:
         return const WebRuangMeetingPage(isAdmin: false);
+      default:
+        return WebProfilPage(
+          userData: user,
+          onProfileUpdated: _refreshUser,
+          onLogout: widget.onLogout,
+        );
     }
   }
 
@@ -77,8 +93,10 @@ class _WebPortalShellState extends State<WebPortalShell> {
                 children: [
                   if (retry)
                     ElevatedButton(
-                      onPressed: () =>
-                          setState(() => _future = _loadEmployee()),
+                      onPressed: () => setState(() {
+                        _user = null;
+                        _future = _loadEmployee();
+                      }),
                       child: const Text('Coba lagi'),
                     ),
                   if (retry) const SizedBox(width: 12),
@@ -106,7 +124,7 @@ class _WebPortalShellState extends State<WebPortalShell> {
           return _message('Gagal memuat data karyawan:\n${snap.error}',
               retry: true);
         }
-        final user = snap.data;
+        final user = _user ?? snap.data;
         if (user == null) {
           return _message(
               'Data karyawan untuk akun ini belum ditemukan. Hubungi admin.');

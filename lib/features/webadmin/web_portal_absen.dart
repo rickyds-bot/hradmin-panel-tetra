@@ -812,8 +812,11 @@ class WebSelfiePage extends StatefulWidget {
 
 class _WebSelfiePageState extends State<WebSelfiePage> {
   CameraController? _controller;
+  List<CameraDescription> _cams = [];
+  int _camIndex = 0;
   String? _error;
   bool _initializing = true;
+  bool _switching = false;
   bool _taking = false;
   Uint8List? _captured;
 
@@ -823,39 +826,85 @@ class _WebSelfiePageState extends State<WebSelfiePage> {
     _init();
   }
 
+  String _explain(Object e) {
+    if (e is CameraException) {
+      final code = e.code.toLowerCase();
+      if (code.contains('denied') ||
+          code.contains('notallowed') ||
+          code.contains('permission') ||
+          code.contains('security')) {
+        return 'Izin kamera ditolak. Klik ikon kamera/gembok di address bar browser, pilih "Izinkan" untuk Kamera, lalu muat ulang halaman.';
+      }
+      if (code.contains('notfound')) {
+        return 'Kamera tidak ditemukan pada perangkat ini.';
+      }
+      if (code.contains('notreadable')) {
+        return 'Kamera sedang dipakai aplikasi lain. Tutup aplikasi tersebut lalu coba lagi.';
+      }
+      if (code.contains('notsupported')) {
+        return 'Browser ini tidak mendukung kamera. Gunakan Chrome/Edge/Safari terbaru dan pastikan alamat situs diawali https://.';
+      }
+      return 'Kamera tidak dapat dibuka: ${e.description ?? e.code}\n'
+          'Jika halaman dibuka dari dalam aplikasi lain (WhatsApp, Instagram, dsb), buka lewat Chrome atau Safari.';
+    }
+    return e.toString();
+  }
+
   Future<void> _init() async {
     try {
       final cams = await availableCameras();
       if (cams.isEmpty) throw 'Kamera tidak ditemukan pada perangkat ini.';
-      final cam = cams.firstWhere(
-        (c) => c.lensDirection == CameraLensDirection.front,
-        orElse: () => cams.first,
-      );
-      final ctrl =
-          CameraController(cam, ResolutionPreset.medium, enableAudio: false);
-      await ctrl.initialize();
-      if (!mounted) {
-        await ctrl.dispose();
-        return;
-      }
-      setState(() {
-        _controller = ctrl;
-        _initializing = false;
-      });
-    } on CameraException catch (e) {
-      if (!mounted) return;
-      final code = e.code.toLowerCase();
-      setState(() {
-        _error = (code.contains('denied') || code.contains('notallowed'))
-            ? 'Izin kamera ditolak. Izinkan kamera untuk situs ini di pengaturan browser, lalu coba lagi.'
-            : 'Kamera tidak dapat dibuka: ${e.description ?? e.code}';
-        _initializing = false;
-      });
+      _cams = cams;
+      // Utamakan kamera depan (selfie); webcam laptop biasanya terdeteksi di sini
+      int idx =
+          cams.indexWhere((c) => c.lensDirection == CameraLensDirection.front);
+      if (idx < 0) idx = 0;
+      await _openCamera(idx);
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = _explain(e);
         _initializing = false;
+        _switching = false;
+      });
+    }
+  }
+
+  Future<void> _openCamera(int index) async {
+    final ctrl = CameraController(
+      _cams[index],
+      ResolutionPreset.medium,
+      enableAudio: false,
+    );
+    await ctrl.initialize();
+    if (!mounted) {
+      await ctrl.dispose();
+      return;
+    }
+    setState(() {
+      _controller = ctrl;
+      _camIndex = index;
+      _initializing = false;
+      _switching = false;
+    });
+  }
+
+  // Ganti kamera (depan/belakang di HP, atau webcam eksternal di laptop)
+  Future<void> _switchCamera() async {
+    if (_cams.length < 2 || _switching || _taking) return;
+    final old = _controller;
+    setState(() {
+      _switching = true;
+      _controller = null;
+    });
+    await old?.dispose();
+    try {
+      await _openCamera((_camIndex + 1) % _cams.length);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = _explain(e);
+        _switching = false;
       });
     }
   }
@@ -893,6 +942,14 @@ class _WebSelfiePageState extends State<WebSelfiePage> {
         backgroundColor: Colors.black,
         foregroundColor: Colors.white,
         title: const Text('Ambil Foto Absen', style: TextStyle(fontSize: 15)),
+        actions: [
+          if (_cams.length > 1 && _captured == null && _error == null)
+            IconButton(
+              tooltip: 'Ganti kamera',
+              icon: const Icon(Icons.cameraswitch_outlined),
+              onPressed: _switching ? null : _switchCamera,
+            ),
+        ],
       ),
       body: Center(
         child: ConstrainedBox(
@@ -904,9 +961,6 @@ class _WebSelfiePageState extends State<WebSelfiePage> {
   }
 
   Widget _buildBody() {
-    if (_initializing) {
-      return const CircularProgressIndicator(color: Colors.white);
-    }
     if (_error != null) {
       return Padding(
         padding: const EdgeInsets.all(24),
@@ -924,6 +978,9 @@ class _WebSelfiePageState extends State<WebSelfiePage> {
           ],
         ),
       );
+    }
+    if (_initializing || _switching || _controller == null) {
+      return const CircularProgressIndicator(color: Colors.white);
     }
 
     final captured = _captured;
