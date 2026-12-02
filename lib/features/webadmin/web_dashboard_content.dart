@@ -501,7 +501,7 @@ class _WebDashboardContentState extends State<WebDashboardContent> {
                         _buildStatCard(
                             'Karyawan Kontrak',
                             _totalKontrak.toString(),
-                            'Berakhir 1 bulan ke depan: $_kontrakBerakhir1Bulan',
+                            'Kontrak Akan Berakhir: $_kontrakBerakhir1Bulan',
                             Icons.assignment_ind_outlined,
                             Colors.teal,
                             width),
