@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'web_portal_common.dart';
@@ -52,6 +53,395 @@ class WebPengajuanPage extends StatelessWidget {
 }
 
 // =====================================================================
+// POPUP KALENDER CUTI (layout sama untuk Cuti Tahunan, Melahirkan & Khusus)
+// =====================================================================
+const List<String> _namaBulanCuti = [
+  'Januari',
+  'Februari',
+  'Maret',
+  'April',
+  'Mei',
+  'Juni',
+  'Juli',
+  'Agustus',
+  'September',
+  'Oktober',
+  'November',
+  'Desember'
+];
+
+// Format: "31 Desember & 4 Januari 2027"; lintas tahun: "31 Desember 2026 & 4 Januari 2027".
+String _formatDaftarTanggalCuti(List<DateTime> dates) {
+  if (dates.isEmpty) return '-';
+  final sorted = [...dates]..sort();
+  final lintasTahun = sorted.any((d) => d.year != sorted.first.year);
+  final parts = sorted
+      .map((d) =>
+          '${d.day} ${_namaBulanCuti[d.month - 1]}${lintasTahun ? ' ${d.year}' : ''}')
+      .toList();
+  String teks = parts.length == 1
+      ? parts.first
+      : '${parts.sublist(0, parts.length - 1).join(', ')} & ${parts.last}';
+  if (!lintasTahun) teks = '$teks ${sorted.first.year}';
+  return teks;
+}
+
+String _fmtLengkapCuti(DateTime d) =>
+    '${d.day} ${_namaBulanCuti[d.month - 1]} ${d.year}';
+
+// Baca kolom leave_dates (null/kosong pada data lama).
+List<DateTime> _parseLeaveDates(dynamic raw) {
+  final out = <DateTime>[];
+  if (raw is List) {
+    for (final e in raw) {
+      final t = e?.toString() ?? '';
+      if (t.length >= 10) {
+        final d = DateTime.tryParse(t.substring(0, 10));
+        if (d != null) out.add(DateTime(d.year, d.month, d.day));
+      }
+    }
+  }
+  out.sort();
+  return out;
+}
+
+Future<Set<String>> _ambilHariLiburCuti(DateTime start, DateTime end) async {
+  final Set<String> libur = {};
+  try {
+    final res = await Supabase.instance.client
+        .from('hari_libur')
+        .select('holiday_date')
+        .gte('holiday_date', DateFormat('yyyy-MM-dd').format(start))
+        .lte('holiday_date', DateFormat('yyyy-MM-dd').format(end));
+    for (var h in res) {
+      final raw = h['holiday_date']?.toString();
+      if (raw != null && raw.length >= 10) libur.add(raw.substring(0, 10));
+    }
+  } catch (_) {}
+  return libur;
+}
+
+// Saldo dari daftar tanggal terpilih: hanya hari kerja & bukan tanggal merah.
+Future<int> _hitungHariCutiDariDaftar(List<DateTime> dates) async {
+  if (dates.isEmpty) return 0;
+  final sorted = [...dates]..sort();
+  final libur = await _ambilHariLiburCuti(sorted.first, sorted.last);
+  final unik = <String>{};
+  for (final d in sorted) {
+    final akhirPekan =
+        d.weekday == DateTime.saturday || d.weekday == DateTime.sunday;
+    final key = DateFormat('yyyy-MM-dd').format(d);
+    if (!akhirPekan && !libur.contains(key)) unik.add(key);
+  }
+  return unik.length;
+}
+
+//  banyak  : Cuti Tahunan    -> pilih tanggal satu per satu (Sabtu/Minggu/tgl merah dikunci)
+//  satu    : Cuti Melahirkan -> pilih tanggal mulai, selesai otomatis 3 bulan
+//  rentang : Cuti Khusus     -> ketuk tanggal mulai lalu tanggal selesai
+enum _ModePilihTanggal { banyak, satu, rentang }
+
+Future<List<DateTime>?> _showPilihTanggalCuti(
+  BuildContext context, {
+  required DateTime firstDate,
+  required DateTime lastDate,
+  required List<DateTime> initial,
+  _ModePilihTanggal mode = _ModePilihTanggal.banyak,
+  String judul = 'Pilih Tanggal Cuti',
+}) async {
+  final libur = await _ambilHariLiburCuti(firstDate, lastDate);
+  if (!context.mounted) return null;
+  return showDialog<List<DateTime>>(
+    context: context,
+    builder: (_) => _MultiDatePickerDialog(
+      firstDate: firstDate,
+      lastDate: lastDate,
+      initial: initial,
+      libur: libur,
+      mode: mode,
+      judul: judul,
+    ),
+  );
+}
+
+class _MultiDatePickerDialog extends StatefulWidget {
+  final DateTime firstDate;
+  final DateTime lastDate;
+  final List<DateTime> initial;
+  final Set<String> libur;
+  final _ModePilihTanggal mode;
+  final String judul;
+  const _MultiDatePickerDialog({
+    required this.firstDate,
+    required this.lastDate,
+    required this.initial,
+    required this.libur,
+    required this.mode,
+    required this.judul,
+  });
+
+  @override
+  State<_MultiDatePickerDialog> createState() => _MultiDatePickerDialogState();
+}
+
+class _MultiDatePickerDialogState extends State<_MultiDatePickerDialog> {
+  late DateTime _bulan;
+  final Set<String> _dipilih = {};
+  DateTime? _awal;
+  DateTime? _akhir;
+  static final _kunci = DateFormat('yyyy-MM-dd');
+
+  @override
+  void initState() {
+    super.initState();
+    final init = [...widget.initial]..sort();
+    if (widget.mode == _ModePilihTanggal.banyak) {
+      _dipilih.addAll(init.map((d) => _kunci.format(d)));
+    } else if (init.isNotEmpty) {
+      _awal = _norm(init.first);
+      if (widget.mode == _ModePilihTanggal.rentang && init.length > 1) {
+        _akhir = _norm(init.last);
+      }
+    }
+    final fokus = init.isNotEmpty ? init.first : widget.firstDate;
+    _bulan = DateTime(fokus.year, fokus.month);
+  }
+
+  DateTime _norm(DateTime d) => DateTime(d.year, d.month, d.day);
+
+  bool _bisaDipilih(DateTime d) {
+    if (d.isBefore(_norm(widget.firstDate)) ||
+        d.isAfter(_norm(widget.lastDate))) return false;
+    if (widget.mode == _ModePilihTanggal.banyak) {
+      if (d.weekday == DateTime.saturday || d.weekday == DateTime.sunday) {
+        return false;
+      }
+      return !widget.libur.contains(_kunci.format(d));
+    }
+    return true;
+  }
+
+  bool _terpilih(DateTime d) {
+    switch (widget.mode) {
+      case _ModePilihTanggal.banyak:
+        return _dipilih.contains(_kunci.format(d));
+      case _ModePilihTanggal.satu:
+        return _awal != null && _awal == d;
+      case _ModePilihTanggal.rentang:
+        return (_awal != null && _awal == d) || (_akhir != null && _akhir == d);
+    }
+  }
+
+  bool _dalamRentang(DateTime d) =>
+      widget.mode == _ModePilihTanggal.rentang &&
+      _awal != null &&
+      _akhir != null &&
+      d.isAfter(_awal!) &&
+      d.isBefore(_akhir!);
+
+  void _ketuk(DateTime d) {
+    setState(() {
+      switch (widget.mode) {
+        case _ModePilihTanggal.banyak:
+          final k = _kunci.format(d);
+          if (!_dipilih.remove(k)) _dipilih.add(k);
+          break;
+        case _ModePilihTanggal.satu:
+          _awal = d;
+          break;
+        case _ModePilihTanggal.rentang:
+          if (_awal == null || _akhir != null) {
+            _awal = d;
+            _akhir = null;
+          } else if (d.isBefore(_awal!)) {
+            _awal = d;
+          } else {
+            _akhir = d;
+          }
+          break;
+      }
+    });
+  }
+
+  bool get _bisaMundur => DateTime(_bulan.year, _bulan.month)
+      .isAfter(DateTime(widget.firstDate.year, widget.firstDate.month));
+  bool get _bisaMaju => DateTime(_bulan.year, _bulan.month)
+      .isBefore(DateTime(widget.lastDate.year, widget.lastDate.month));
+
+  List<DateTime>? _hasil() {
+    switch (widget.mode) {
+      case _ModePilihTanggal.banyak:
+        if (_dipilih.isEmpty) return null;
+        return _dipilih.map((k) => DateTime.parse(k)).toList()..sort();
+      case _ModePilihTanggal.satu:
+        return _awal == null ? null : [_awal!];
+      case _ModePilihTanggal.rentang:
+        return _awal == null ? null : [_awal!, _akhir ?? _awal!];
+    }
+  }
+
+  String _ringkasan() {
+    switch (widget.mode) {
+      case _ModePilihTanggal.banyak:
+        final l = _hasil();
+        return l == null
+            ? 'Belum ada tanggal dipilih'
+            : '${l.length} hari dipilih: ${_formatDaftarTanggalCuti(l)}';
+      case _ModePilihTanggal.satu:
+        if (_awal == null) return 'Belum ada tanggal mulai dipilih';
+        return 'Mulai ${_fmtLengkapCuti(_awal!)}\nSelesai ${_fmtLengkapCuti(portalHitungTanggalSelesaiMelahirkan(_awal!))}';
+      case _ModePilihTanggal.rentang:
+        if (_awal == null) return 'Belum ada tanggal dipilih';
+        if (_akhir == null) {
+          return 'Mulai ${_fmtLengkapCuti(_awal!)} - ketuk tanggal selesai';
+        }
+        return '${_fmtLengkapCuti(_awal!)} s/d ${_fmtLengkapCuti(_akhir!)}';
+    }
+  }
+
+  String _petunjuk() {
+    switch (widget.mode) {
+      case _ModePilihTanggal.banyak:
+        return 'Sabtu, Minggu & tanggal merah tidak dapat dipilih';
+      case _ModePilihTanggal.satu:
+        return 'Tanggal selesai dihitung otomatis 3 bulan';
+      case _ModePilihTanggal.rentang:
+        return 'Ketuk tanggal mulai, lalu tanggal selesai';
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hariDlmBulan = DateTime(_bulan.year, _bulan.month + 1, 0).day;
+    final offset = DateTime(_bulan.year, _bulan.month, 1).weekday - 1;
+    const namaHari = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+
+    final cells = <Widget>[];
+    for (final h in namaHari) {
+      cells.add(Center(
+          child: Text(h,
+              style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                  color: (h == 'Sab' || h == 'Min')
+                      ? Colors.red.shade300
+                      : Colors.black54))));
+    }
+    for (int i = 0; i < offset; i++) {
+      cells.add(const SizedBox.shrink());
+    }
+    for (int day = 1; day <= hariDlmBulan; day++) {
+      final d = DateTime(_bulan.year, _bulan.month, day);
+      final aktif = _bisaDipilih(d);
+      final terpilih = _terpilih(d);
+      final dlmRentang = _dalamRentang(d);
+      final merah = widget.libur.contains(_kunci.format(d));
+      final akhirPekan =
+          d.weekday == DateTime.saturday || d.weekday == DateTime.sunday;
+      cells.add(MouseRegion(
+        cursor: aktif ? SystemMouseCursors.click : SystemMouseCursors.basic,
+        child: GestureDetector(
+          onTap: aktif ? () => _ketuk(d) : null,
+          child: Container(
+            margin: const EdgeInsets.all(2),
+            decoration: BoxDecoration(
+              color: terpilih
+                  ? Colors.teal.shade700
+                  : (dlmRentang ? Colors.teal.shade100 : null),
+              shape: BoxShape.circle,
+            ),
+            alignment: Alignment.center,
+            child: Text('$day',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: terpilih ? FontWeight.bold : FontWeight.normal,
+                  color: terpilih
+                      ? Colors.white
+                      : (!aktif
+                          ? Colors.black26
+                          : ((merah || akhirPekan)
+                              ? Colors.red.shade300
+                              : Colors.black87)),
+                  decoration: (merah && !terpilih && !aktif)
+                      ? TextDecoration.lineThrough
+                      : TextDecoration.none,
+                )),
+          ),
+        ),
+      ));
+    }
+
+    final hasil = _hasil();
+
+    return AlertDialog(
+      title: Text(widget.judul, style: const TextStyle(fontSize: 15)),
+      contentPadding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+      content: SizedBox(
+        width: 320,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                IconButton(
+                  icon: const Icon(Icons.chevron_left),
+                  onPressed: _bisaMundur
+                      ? () => setState(() =>
+                          _bulan = DateTime(_bulan.year, _bulan.month - 1))
+                      : null,
+                ),
+                Expanded(
+                  child: Center(
+                    child: Text(
+                        '${_namaBulanCuti[_bulan.month - 1]} ${_bulan.year}',
+                        style: const TextStyle(
+                            fontSize: 14, fontWeight: FontWeight.bold)),
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.chevron_right),
+                  onPressed: _bisaMaju
+                      ? () => setState(() =>
+                          _bulan = DateTime(_bulan.year, _bulan.month + 1))
+                      : null,
+                ),
+              ],
+            ),
+            GridView.count(
+              crossAxisCount: 7,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              children: cells,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              _ringkasan(),
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 11, color: Colors.teal),
+            ),
+            const SizedBox(height: 4),
+            Text(_petunjuk(),
+                style: const TextStyle(fontSize: 10, color: Colors.black45)),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Batal')),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.teal.shade700,
+              foregroundColor: Colors.white),
+          onPressed: hasil == null ? null : () => Navigator.pop(context, hasil),
+          child: const Text('Simpan'),
+        ),
+      ],
+    );
+  }
+}
+
+// =====================================================================
 // CUTI / IZIN
 // =====================================================================
 class _WebCutiForm extends StatefulWidget {
@@ -69,6 +459,8 @@ class _WebCutiFormState extends State<_WebCutiForm> {
   bool _isSubmitting = false;
   int _remainingLeave = 0;
   DateTimeRange? _dateRange;
+  List<DateTime> _selectedDates =
+      []; // Cuti Tahunan: tanggal dipilih satu per satu
   DateTime? _nextResetDate;
 
   String _mode = 'Cuti';
@@ -170,38 +562,79 @@ class _WebCutiFormState extends State<_WebCutiForm> {
       firstAllowedDate = DateTime.now().subtract(const Duration(days: 14));
     }
 
-    if (_selectedLeaveType == 'Cuti Melahirkan') {
-      final pickedDate = await showDatePicker(
-        context: context,
-        initialDate: firstAllowedDate,
-        firstDate: firstAllowedDate,
-        lastDate: DateTime.now().add(const Duration(days: 365)),
-        helpText: 'Pilih Tanggal Mulai Cuti Melahirkan',
+    final DateTime firstDay = DateTime(
+        firstAllowedDate.year, firstAllowedDate.month, firstAllowedDate.day);
+    final DateTime lastDay = DateTime.now().add(const Duration(days: 365));
+
+    if (_mode == 'Cuti' && _selectedLeaveType == 'Cuti Tahunan') {
+      // Cuti Tahunan: pilih tanggal satu per satu
+      final hasil = await _showPilihTanggalCuti(
+        context,
+        firstDate: firstDay,
+        lastDate: lastDay,
+        initial: _selectedDates,
       );
-      if (pickedDate != null) {
+      if (hasil != null) {
+        setState(() {
+          _selectedDates = hasil;
+          _dateRange = DateTimeRange(start: hasil.first, end: hasil.last);
+        });
+      }
+    } else if (_selectedLeaveType == 'Cuti Melahirkan') {
+      final hasil = await _showPilihTanggalCuti(
+        context,
+        firstDate: firstDay,
+        lastDate: lastDay,
+        initial: _dateRange == null ? [] : [_dateRange!.start],
+        mode: _ModePilihTanggal.satu,
+        judul: 'Pilih Tanggal Mulai Cuti Melahirkan',
+      );
+      if (hasil != null) {
         setState(() {
           _dateRange = DateTimeRange(
-            start: pickedDate,
-            end: portalHitungTanggalSelesaiMelahirkan(pickedDate),
+            start: hasil.first,
+            end: portalHitungTanggalSelesaiMelahirkan(hasil.first),
           );
         });
       }
-    } else {
-      final picked = await showDateRangePicker(
-        context: context,
-        firstDate: firstAllowedDate,
-        lastDate: DateTime.now().add(const Duration(days: 365)),
-        helpText: 'Pilih Rentang Tanggal',
+    } else if (_mode == 'Cuti' &&
+        _selectedLeaveType == 'Cuti Khusus (Menikah, Kedukaan & Lahiran)') {
+      final hasil = await _showPilihTanggalCuti(
+        context,
+        firstDate: firstDay,
+        lastDate: lastDay,
+        initial: _dateRange == null ? [] : [_dateRange!.start, _dateRange!.end],
+        mode: _ModePilihTanggal.rentang,
+        judul: 'Pilih Rentang Tanggal Cuti Khusus',
       );
-      if (picked != null) setState(() => _dateRange = picked);
+      if (hasil != null) {
+        setState(() =>
+            _dateRange = DateTimeRange(start: hasil.first, end: hasil.last));
+      }
+    } else {
+      // IZIN (Pribadi, Sakit, Dinas Luar): rentang tanggal, popup sama dengan cuti
+      final hasil = await _showPilihTanggalCuti(
+        context,
+        firstDate: firstDay,
+        lastDate: lastDay,
+        initial: _dateRange == null ? [] : [_dateRange!.start, _dateRange!.end],
+        mode: _ModePilihTanggal.rentang,
+        judul: 'Pilih Rentang Tanggal Izin',
+      );
+      if (hasil != null) {
+        setState(() =>
+            _dateRange = DateTimeRange(start: hasil.first, end: hasil.last));
+      }
     }
   }
 
   Future<void> _ajukanCuti() async {
     final userUuid = Supabase.instance.client.auth.currentUser?.id;
     if (userUuid == null) return;
+    final bool pilihPerTanggal =
+        _mode == 'Cuti' && _selectedLeaveType == 'Cuti Tahunan';
     if (_selectedLeaveType == null ||
-        _dateRange == null ||
+        (pilihPerTanggal ? _selectedDates.isEmpty : _dateRange == null) ||
         _reasonCtrl.text.trim().isEmpty) {
       portalSnack(context, 'Mohon lengkapi semua data!', error: true);
       return;
@@ -216,8 +649,8 @@ class _WebCutiFormState extends State<_WebCutiForm> {
     if (_mode == 'Cuti' && _selectedLeaveType == 'Cuti Tahunan') {
       final now = DateTime.now();
       final today = DateTime(now.year, now.month, now.day);
-      final startDate = DateTime(_dateRange!.start.year,
-          _dateRange!.start.month, _dateRange!.start.day);
+      final awalCuti = ([..._selectedDates]..sort()).first;
+      final startDate = DateTime(awalCuti.year, awalCuti.month, awalCuti.day);
       if (startDate.difference(today).inDays < 7) {
         portalSnack(
             context, 'Pengajuan Cuti Tahunan wajib minimal 7 hari sebelumnya!',
@@ -226,11 +659,16 @@ class _WebCutiFormState extends State<_WebCutiForm> {
       }
     }
 
-    final DateTime startDateToSave = _dateRange!.start;
-    final DateTime endDateToSave = _dateRange!.end;
-    // Durasi saldo = hari kerja saja (Sabtu, Minggu & tanggal merah tidak dihitung)
-    final int duration =
-        await portalHitungHariCutiKerja(startDateToSave, endDateToSave);
+    final List<DateTime> tanggalDipilih = [..._selectedDates]..sort();
+    final DateTime startDateToSave =
+        pilihPerTanggal ? tanggalDipilih.first : _dateRange!.start;
+    final DateTime endDateToSave =
+        pilihPerTanggal ? tanggalDipilih.last : _dateRange!.end;
+    // Durasi saldo = hanya tanggal yang dipilih & jatuh di hari kerja
+    // (Sabtu, Minggu & tanggal merah tidak dihitung)
+    final int duration = pilihPerTanggal
+        ? await _hitungHariCutiDariDaftar(tanggalDipilih)
+        : await portalHitungHariCutiKerja(startDateToSave, endDateToSave);
     if (!mounted) return;
 
     if (_selectedLeaveType == 'Cuti Tahunan' && duration == 0) {
@@ -282,12 +720,17 @@ class _WebCutiFormState extends State<_WebCutiForm> {
         'reason': _reasonCtrl.text.trim(),
         'attachment_url': attachmentUrl,
         'status': 'pending',
+        if (pilihPerTanggal)
+          'leave_dates': tanggalDipilih
+              .map((d) => DateFormat('yyyy-MM-dd').format(d))
+              .toList(),
       });
 
       _reasonCtrl.clear();
       if (!mounted) return;
       setState(() {
         _dateRange = null;
+        _selectedDates = [];
         _lampiran = null;
         _selectedLeaveType = null;
       });
@@ -373,6 +816,7 @@ class _WebCutiFormState extends State<_WebCutiForm> {
                     _selectedLeaveType = null;
                     _lampiran = null;
                     _dateRange = null;
+                    _selectedDates = [];
                   }),
                 ),
               ),
@@ -391,6 +835,7 @@ class _WebCutiFormState extends State<_WebCutiForm> {
                 onChanged: (v) => setState(() {
                   _selectedLeaveType = v;
                   _dateRange = null;
+                  _selectedDates = [];
                 }),
               ),
               const SizedBox(height: 14),
@@ -423,11 +868,15 @@ class _WebCutiFormState extends State<_WebCutiForm> {
                 onPressed: _pickDates,
                 icon: const Icon(Icons.calendar_today, size: 18),
                 label: Text(
-                  _dateRange == null
-                      ? (_selectedLeaveType == 'Cuti Melahirkan'
-                          ? 'Pilih Tanggal Mulai'
-                          : 'Pilih Rentang Tanggal')
-                      : '${portalFmtDate(_dateRange!.start)} s/d ${portalFmtDate(_dateRange!.end)}',
+                  (_mode == 'Cuti' && _selectedLeaveType == 'Cuti Tahunan')
+                      ? (_selectedDates.isEmpty
+                          ? 'Pilih Tanggal Cuti'
+                          : _formatDaftarTanggalCuti(_selectedDates))
+                      : _dateRange == null
+                          ? (_selectedLeaveType == 'Cuti Melahirkan'
+                              ? 'Pilih Tanggal Mulai'
+                              : 'Pilih Rentang Tanggal')
+                          : '${portalFmtDate(_dateRange!.start)} s/d ${portalFmtDate(_dateRange!.end)}',
                   style: const TextStyle(fontSize: 13),
                 ),
                 style: OutlinedButton.styleFrom(
@@ -931,8 +1380,10 @@ class _CutiHistoryState extends State<_CutiHistory> {
         final pending = status.toLowerCase() == 'pending';
         return _itemCard(
           title: row['leave_type']?.toString() ?? 'Cuti',
-          line1:
-              '${portalTanggal(row['start_date']?.toString())} s/d ${portalTanggal(row['end_date']?.toString())}',
+          line1: (row['leave_type'] == 'Cuti Tahunan' &&
+                  _parseLeaveDates(row['leave_dates']).isNotEmpty)
+              ? _formatDaftarTanggalCuti(_parseLeaveDates(row['leave_dates']))
+              : '${portalTanggal(row['start_date']?.toString())} s/d ${portalTanggal(row['end_date']?.toString())}',
           line2: 'Alasan: ${row['reason'] ?? '-'}',
           line3: (!pending && approver.isNotEmpty)
               ? 'Approved by: $approver'

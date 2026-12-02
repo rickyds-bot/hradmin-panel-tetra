@@ -119,6 +119,18 @@ class _LaporanCutiPageState extends State<LaporanCutiPage> {
         processedList.add(newItem);
       }
 
+      // Cuti yang dipilih per tanggal: tampilkan hanya jika ada tanggal yang
+      // benar-benar jatuh di periode filter (bukan sekadar di antara awal & akhir)
+      final DateTime fStart =
+          DateTime(_startDate.year, _startDate.month, _startDate.day);
+      final DateTime fEnd =
+          DateTime(_endDate.year, _endDate.month, _endDate.day);
+      processedList = processedList.where((item) {
+        final dates = _parseLeaveDates(item['leave_dates']);
+        if (dates.isEmpty) return true;
+        return dates.any((d) => !d.isBefore(fStart) && !d.isAfter(fEnd));
+      }).toList();
+
       setState(() {
         _laporanList = processedList;
       });
@@ -163,6 +175,60 @@ class _LaporanCutiPageState extends State<LaporanCutiPage> {
     }
   }
 
+  // Daftar tanggal cuti yang dipilih per tanggal (kolom leave_dates); kosong pada data lama
+  List<DateTime> _parseLeaveDates(dynamic raw) {
+    final out = <DateTime>[];
+    if (raw is List) {
+      for (final e in raw) {
+        final t = e?.toString() ?? '';
+        if (t.length >= 10) {
+          final d = DateTime.tryParse(t.substring(0, 10));
+          if (d != null) out.add(DateTime(d.year, d.month, d.day));
+        }
+      }
+    }
+    out.sort();
+    return out;
+  }
+
+  // "31 Desember & 4 Januari 2027"; lintas tahun: "31 Desember 2026 & 4 Januari 2027"
+  String _formatDaftarTanggalCuti(List<DateTime> dates) {
+    const bulan = [
+      'Januari',
+      'Februari',
+      'Maret',
+      'April',
+      'Mei',
+      'Juni',
+      'Juli',
+      'Agustus',
+      'September',
+      'Oktober',
+      'November',
+      'Desember'
+    ];
+    if (dates.isEmpty) return '-';
+    final sorted = [...dates]..sort();
+    final lintasTahun = sorted.any((d) => d.year != sorted.first.year);
+    final parts = sorted
+        .map((d) =>
+            '${d.day} ${bulan[d.month - 1]}${lintasTahun ? ' ${d.year}' : ''}')
+        .toList();
+    String teks = parts.length == 1
+        ? parts.first
+        : '${parts.sublist(0, parts.length - 1).join(', ')} & ${parts.last}';
+    if (!lintasTahun) teks = '$teks ${sorted.first.year}';
+    return teks;
+  }
+
+  // Kolom "Tanggal Cuti": per tanggal untuk Cuti Tahunan hasil pilih tanggal,
+  // selain itu "dd-MM-yyyy s/d dd-MM-yyyy"
+  String _tanggalCutiText(Map item) {
+    final dates = _parseLeaveDates(item['leave_dates']);
+    if (dates.isNotEmpty) return _formatDaftarTanggalCuti(dates);
+    return '${_formatDate(item['start_date'])} s/d ${_formatDate(item['end_date'])}';
+  }
+
   // Pemisah tanggal diubah dari titik (.) menjadi strip (-)
   String _formatDate(String? dateStr) {
     if (dateStr == null || dateStr.isEmpty) return '-';
@@ -192,8 +258,7 @@ class _LaporanCutiPageState extends State<LaporanCutiPage> {
     sheet.appendRow([
       excel_lib.TextCellValue('No'),
       excel_lib.TextCellValue('Jenis Cuti'),
-      excel_lib.TextCellValue('Tanggal Mulai'),
-      excel_lib.TextCellValue('Tanggal Selesai'),
+      excel_lib.TextCellValue('Tanggal Cuti'),
       excel_lib.TextCellValue('Nama Karyawan'),
       excel_lib.TextCellValue('Alasan'),
       excel_lib.TextCellValue('Status'),
@@ -209,8 +274,7 @@ class _LaporanCutiPageState extends State<LaporanCutiPage> {
       sheet.appendRow([
         excel_lib.IntCellValue(no++),
         excel_lib.TextCellValue(item['leave_type'] ?? '-'),
-        excel_lib.TextCellValue(_formatDate(item['start_date'])),
-        excel_lib.TextCellValue(_formatDate(item['end_date'])),
+        excel_lib.TextCellValue(_tanggalCutiText(item)),
         excel_lib.TextCellValue(emp['full_name'] ?? '-'),
         excel_lib.TextCellValue(item['reason'] ?? '-'),
         excel_lib.TextCellValue(item['status'] ?? 'Pending'),
@@ -303,8 +367,7 @@ class _LaporanCutiPageState extends State<LaporanCutiPage> {
               headers: [
                 'No',
                 'Jenis Cuti',
-                'Tanggal Mulai',
-                'Tanggal Selesai',
+                'Tanggal Cuti',
                 'Nama Karyawan',
                 'Alasan',
                 'Status',
@@ -320,8 +383,7 @@ class _LaporanCutiPageState extends State<LaporanCutiPage> {
                 return [
                   '${index + 1}',
                   item['leave_type'] ?? '-',
-                  _formatDate(item['start_date']),
-                  _formatDate(item['end_date']),
+                  _tanggalCutiText(item),
                   emp['full_name'] ?? '-',
                   item['reason'] ?? '-',
                   item['status'] ?? 'Pending',
@@ -341,12 +403,11 @@ class _LaporanCutiPageState extends State<LaporanCutiPage> {
               columnWidths: {
                 0: const pw.FixedColumnWidth(30),
                 1: const pw.FixedColumnWidth(70),
-                2: const pw.FixedColumnWidth(70),
-                3: const pw.FixedColumnWidth(70),
-                4: const pw.FlexColumnWidth(1.5),
-                5: const pw.FlexColumnWidth(2),
-                6: const pw.FixedColumnWidth(60),
-                7: const pw.FlexColumnWidth(1.2),
+                2: const pw.FlexColumnWidth(2),
+                3: const pw.FlexColumnWidth(1.5),
+                4: const pw.FlexColumnWidth(2),
+                5: const pw.FixedColumnWidth(60),
+                6: const pw.FlexColumnWidth(1.2),
               },
             ),
           ];
@@ -635,8 +696,7 @@ class _LaporanCutiPageState extends State<LaporanCutiPage> {
                                   columns: const [
                                     DataColumn(label: Text('No')),
                                     DataColumn(label: Text('Jenis Cuti')),
-                                    DataColumn(label: Text('Tanggal Mulai')),
-                                    DataColumn(label: Text('Tanggal Selesai')),
+                                    DataColumn(label: Text('Tanggal Cuti')),
                                     DataColumn(label: Text('Nama Karyawan')),
                                     DataColumn(label: Text('Alasan')),
                                     DataColumn(label: Text('Status')),
@@ -647,12 +707,8 @@ class _LaporanCutiPageState extends State<LaporanCutiPage> {
                                     (index) {
                                       final item = _laporanList[index];
                                       final emp = item['employees'] ?? {};
-                                      final startDateStr = _formatDate(
-                                        item['start_date'],
-                                      );
-                                      final endDateStr = _formatDate(
-                                        item['end_date'],
-                                      );
+                                      final tanggalCutiStr =
+                                          _tanggalCutiText(item);
                                       final approverName = item['approver']
                                               is Map
                                           ? (item['approver']['full_name'] ??
@@ -677,8 +733,7 @@ class _LaporanCutiPageState extends State<LaporanCutiPage> {
                                           DataCell(Text('${index + 1}')),
                                           DataCell(
                                               Text(item['leave_type'] ?? '-')),
-                                          DataCell(Text(startDateStr)),
-                                          DataCell(Text(endDateStr)),
+                                          DataCell(Text(tanggalCutiStr)),
                                           DataCell(
                                             Text(
                                               emp['full_name'] ?? '-',
