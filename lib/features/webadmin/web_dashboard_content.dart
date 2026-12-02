@@ -515,14 +515,14 @@ class _WebDashboardContentState extends State<WebDashboardContent> {
                         _buildStatCard(
                             'Hadir Hari Ini',
                             _totalHadirHariIni.toString(),
-                            'Tercatat masuk sistem',
+                            'Tercatat Masuk Sistem',
                             Icons.how_to_reg_outlined,
                             Colors.green,
                             width),
                         _buildStatCard(
                           'Tidak Hadir Hari Ini',
                           _totalTidakHadirHariIni.toString(),
-                          'Belum check-in (klik lihat nama)',
+                          'Belum Check-In (klik lihat nama)',
                           Icons.person_off_outlined,
                           Colors.red,
                           width,
@@ -531,14 +531,14 @@ class _WebDashboardContentState extends State<WebDashboardContent> {
                         _buildStatCard(
                             'Cuti/Izin Pending',
                             _totalPendingCuti.toString(),
-                            'Menunggu approval',
+                            'Menunggu Approval',
                             Icons.pending_actions_outlined,
                             Colors.orange,
                             width),
                         _buildStatCard(
                             'Lembur Pending',
                             _totalPendingLembur.toString(),
-                            'Menunggu approval',
+                            'Menunggu Approval',
                             Icons.timer_outlined,
                             Colors.purple,
                             width),
