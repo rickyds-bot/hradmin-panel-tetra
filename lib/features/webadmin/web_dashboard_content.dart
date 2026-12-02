@@ -20,6 +20,7 @@ class _WebDashboardContentState extends State<WebDashboardContent> {
   int _totalPerempuan = 0;
   int _totalTetap = 0;
   int _totalKontrak = 0;
+  int _kontrakBerakhir1Bulan = 0; // Kontrak berakhir 0-30 hari ke depan
   int _totalMagang = 0;
   int _totalHadirHariIni = 0;
   int _totalTidakHadirHariIni = 0;
@@ -87,6 +88,7 @@ class _WebDashboardContentState extends State<WebDashboardContent> {
           'id, full_name, gender, employee_status, role, contract_number, contract_end, is_active, jabatan_name');
 
       int l = 0, p = 0, tetap = 0, kontrak = 0, magang = 0;
+      int kontrakBerakhir = 0;
       _nonAdminIds.clear();
       List<Map<String, dynamic>> tempExpiring = [];
       final List<Map<String, dynamic>> activeEmps = [];
@@ -144,6 +146,10 @@ class _WebDashboardContentState extends State<WebDashboardContent> {
                 DateTime(endDate.year, endDate.month, endDate.day);
             int diffDays = endDay.difference(todayLocal).inDays;
 
+            if (empStatus == 'kontrak' && diffDays >= 0 && diffDays <= 30) {
+              kontrakBerakhir++;
+            }
+
             if (diffDays <= 30 && diffDays >= -30) {
               tempExpiring.add({
                 'name': emp['full_name'] ?? 'Tanpa Nama',
@@ -165,6 +171,7 @@ class _WebDashboardContentState extends State<WebDashboardContent> {
       _totalPerempuan = p;
       _totalTetap = tetap;
       _totalKontrak = kontrak;
+      _kontrakBerakhir1Bulan = kontrakBerakhir;
       _totalMagang = magang;
 
       // 3. Absen Hari Ini (Check-In) - Disinkronkan dengan logika grafik
@@ -494,7 +501,7 @@ class _WebDashboardContentState extends State<WebDashboardContent> {
                         _buildStatCard(
                             'Karyawan Kontrak',
                             _totalKontrak.toString(),
-                            'Status: Kontrak',
+                            'Berakhir 1 bulan ke depan: $_kontrakBerakhir1Bulan',
                             Icons.assignment_ind_outlined,
                             Colors.teal,
                             width),
