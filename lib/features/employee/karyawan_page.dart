@@ -1357,17 +1357,41 @@ List<DateTime> _tanggalCutiDariRow(Map<String, dynamic> row) {
 // Tahun hanya ditulis sekali di akhir bila semua tanggal satu tahun, dan
 // ditulis per tanggal bila lintas tahun.
 String _formatDaftarTanggalCuti(List<DateTime> dates) {
+  const bulan = [
+    'Januari',
+    'Februari',
+    'Maret',
+    'April',
+    'Mei',
+    'Juni',
+    'Juli',
+    'Agustus',
+    'September',
+    'Oktober',
+    'November',
+    'Desember'
+  ];
   if (dates.isEmpty) return '-';
   final sorted = [...dates]..sort();
   final lintasTahun = sorted.any((d) => d.year != sorted.first.year);
-  final fmt = DateFormat(lintasTahun ? 'd MMMM yyyy' : 'd MMMM', 'id_ID');
-  final parts = sorted.map((d) => fmt.format(d)).toList();
-  String teks;
-  if (parts.length == 1) {
-    teks = parts.first;
-  } else {
-    teks = '${parts.sublist(0, parts.length - 1).join(', ')} & ${parts.last}';
+  // Tanggal dalam bulan yang sama digabung: nama bulan hanya ditulis di tanggal
+  // terakhir tiap bulan. Contoh: "31 Desember, 4 & 5 Januari 2027"
+  final tokens = <String>[];
+  for (int i = 0; i < sorted.length; i++) {
+    final d = sorted[i];
+    final akhirBulan = i == sorted.length - 1 ||
+        sorted[i + 1].month != d.month ||
+        sorted[i + 1].year != d.year;
+    if (akhirBulan) {
+      tokens.add(
+          '${d.day} ${bulan[d.month - 1]}${lintasTahun ? ' ${d.year}' : ''}');
+    } else {
+      tokens.add('${d.day}');
+    }
   }
+  String teks = tokens.length == 1
+      ? tokens.first
+      : '${tokens.sublist(0, tokens.length - 1).join(', ')} & ${tokens.last}';
   if (!lintasTahun) teks = '$teks ${sorted.first.year}';
   return teks;
 }

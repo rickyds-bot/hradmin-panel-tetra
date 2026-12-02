@@ -6,6 +6,92 @@ import 'package:url_launcher/url_launcher.dart';
 import 'dart:convert';
 import 'package:mobile_absensi/features/webadmin/web_ruang_meeting_page.dart';
 
+// Daftar tanggal cuti yang dipilih karyawan satu per satu (kolom leave_dates).
+// Kosong/null pada data lama -> kembali memakai rentang start_date s/d end_date.
+List<DateTime> _parseLeaveDates(dynamic raw) {
+  final out = <DateTime>[];
+  if (raw is List) {
+    for (final e in raw) {
+      final t = e?.toString() ?? '';
+      if (t.length >= 10) {
+        final d = DateTime.tryParse(t.substring(0, 10));
+        if (d != null) out.add(DateTime(d.year, d.month, d.day));
+      }
+    }
+  }
+  out.sort();
+  return out;
+}
+
+// "31 Desember & 4 Januari 2027"; lintas tahun: "31 Desember 2026 & 4 Januari 2027".
+String _formatDaftarTanggalCuti(List<DateTime> dates) {
+  const bulan = [
+    'Januari',
+    'Februari',
+    'Maret',
+    'April',
+    'Mei',
+    'Juni',
+    'Juli',
+    'Agustus',
+    'September',
+    'Oktober',
+    'November',
+    'Desember'
+  ];
+  if (dates.isEmpty) return '-';
+  final sorted = [...dates]..sort();
+  final lintasTahun = sorted.any((d) => d.year != sorted.first.year);
+  // Tanggal dalam bulan yang sama digabung: nama bulan hanya ditulis di tanggal
+  // terakhir tiap bulan. Contoh: "31 Desember, 4 & 5 Januari 2027"
+  final tokens = <String>[];
+  for (int i = 0; i < sorted.length; i++) {
+    final d = sorted[i];
+    final akhirBulan = i == sorted.length - 1 ||
+        sorted[i + 1].month != d.month ||
+        sorted[i + 1].year != d.year;
+    if (akhirBulan) {
+      tokens.add(
+          '${d.day} ${bulan[d.month - 1]}${lintasTahun ? ' ${d.year}' : ''}');
+    } else {
+      tokens.add('${d.day}');
+    }
+  }
+  String teks = tokens.length == 1
+      ? tokens.first
+      : '${tokens.sublist(0, tokens.length - 1).join(', ')} & ${tokens.last}';
+  if (!lintasTahun) teks = '$teks ${sorted.first.year}';
+  return teks;
+}
+
+// Saldo dari daftar tanggal terpilih: hanya hari kerja & bukan tanggal merah.
+Future<int> _hitungHariCutiDariDaftar(List<DateTime> dates) async {
+  if (dates.isEmpty) return 0;
+  final sorted = [...dates]..sort();
+  Set<String> libur = {};
+  try {
+    final res = await Supabase.instance.client
+        .from('hari_libur')
+        .select('holiday_date')
+        .gte('holiday_date', DateFormat('yyyy-MM-dd').format(sorted.first))
+        .lte('holiday_date', DateFormat('yyyy-MM-dd').format(sorted.last));
+    for (var h in res) {
+      final raw = h['holiday_date']?.toString();
+      if (raw != null && raw.length >= 10) libur.add(raw.substring(0, 10));
+    }
+  } catch (_) {
+    libur = {};
+  }
+  final unik = <String>{};
+  for (final d in sorted) {
+    final akhirPekan =
+        d.weekday == DateTime.saturday || d.weekday == DateTime.sunday;
+    final key = DateFormat('yyyy-MM-dd').format(d);
+    if (!akhirPekan && !libur.contains(key)) unik.add(key);
+  }
+  return unik.length;
+}
+
 Future<int> _hitungHariCutiKerja(DateTime start, DateTime end) async {
   final DateTime first = DateTime(start.year, start.month, start.day);
   final DateTime last = DateTime(end.year, end.month, end.day);
@@ -138,12 +224,22 @@ class _AdminPageState extends State<AdminPage> {
       // 3. Karyawan yang SEDANG cuti/izin hari ini (approved) - hanya untuk label "Tidak Hadir"
       final cutiRes = await Supabase.instance.client
           .from('leave_requests')
-          .select('employee_id')
+          .select('employee_id, leave_dates')
           .ilike('status', 'approved')
           .lte('start_date', todayStr)
           .gte('end_date', todayStr);
 
-      final Set cutiIds = cutiRes.map((e) => e['employee_id']).toSet();
+      // Cuti yang dipilih per tanggal: hanya dihitung jika hari ini termasuk
+      // tanggal yang dipilih (bukan tanggal di antara awal & akhir)
+      final Set cutiIds = cutiRes
+          .where((e) {
+            final dates = _parseLeaveDates(e['leave_dates']);
+            if (dates.isEmpty) return true;
+            return dates
+                .any((d) => DateFormat('yyyy-MM-dd').format(d) == todayStr);
+          })
+          .map((e) => e['employee_id'])
+          .toSet();
       final tidakHadir = activeEmps
           .where((e) => !uniqueHadir.contains(e['id']))
           .map((e) => {
@@ -1745,7 +1841,7 @@ class __RequestListWidgetState extends State<_RequestListWidget> {
 
   Future<void> _updateStatusCuti(int id, String newStatus, String? userId,
       String startDate, String endDate,
-      {String? leaveType}) async {
+      {String? leaveType, List<dynamic>? leaveDates}) async {
     try {
       await Supabase.instance.client.from('leave_requests').update({
         'status': newStatus,
@@ -1757,9 +1853,12 @@ class __RequestListWidgetState extends State<_RequestListWidget> {
       if (newStatus == 'approved' &&
           userId != null &&
           leaveType == 'Cuti Tahunan') {
-        DateTime start = DateTime.parse(startDate);
-        DateTime end = DateTime.parse(endDate);
-        int durasi = await _hitungHariCutiKerja(start, end);
+        // Jika dipilih per tanggal, hanya tanggal itu yang dihitung
+        final tanggalPilihan = _parseLeaveDates(leaveDates);
+        int durasi = tanggalPilihan.isNotEmpty
+            ? await _hitungHariCutiDariDaftar(tanggalPilihan)
+            : await _hitungHariCutiKerja(
+                DateTime.parse(startDate), DateTime.parse(endDate));
 
         final balanceData = await Supabase.instance.client
             .from('leave_balance')
@@ -1990,8 +2089,11 @@ class __RequestListWidgetState extends State<_RequestListWidget> {
                     String keterangan = "-";
 
                     if (widget.tableName == 'leave_requests') {
-                      infoUtama =
-                          "${row['leave_type'] ?? 'Cuti'} • ${_formatTanggalCantik(row['start_date'])} s/d ${_formatTanggalCantik(row['end_date'])}";
+                      final tglPilihan = _parseLeaveDates(row['leave_dates']);
+                      infoUtama = (row['leave_type'] == 'Cuti Tahunan' &&
+                              tglPilihan.isNotEmpty)
+                          ? "${row['leave_type']} • ${_formatDaftarTanggalCuti(tglPilihan)}"
+                          : "${row['leave_type'] ?? 'Cuti'} • ${_formatTanggalCantik(row['start_date'])} s/d ${_formatTanggalCantik(row['end_date'])}";
                       keterangan = "Alasan: ${row['reason'] ?? '-'}";
                     } else {
                       String tgl = _formatTanggalCantik(
@@ -2128,6 +2230,8 @@ class __RequestListWidgetState extends State<_RequestListWidget> {
                                             row['end_date'],
                                             leaveType:
                                                 row['leave_type']?.toString(),
+                                            leaveDates:
+                                                row['leave_dates'] as List?,
                                           );
                                         } else {
                                           _updateStatusLembur(
@@ -2168,6 +2272,8 @@ class __RequestListWidgetState extends State<_RequestListWidget> {
                                             row['end_date'],
                                             leaveType:
                                                 row['leave_type']?.toString(),
+                                            leaveDates:
+                                                row['leave_dates'] as List?,
                                           );
                                         } else {
                                           _updateStatusLembur(

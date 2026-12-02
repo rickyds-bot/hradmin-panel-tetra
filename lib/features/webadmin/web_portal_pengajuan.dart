@@ -72,16 +72,41 @@ const List<String> _namaBulanCuti = [
 
 // Format: "31 Desember & 4 Januari 2027"; lintas tahun: "31 Desember 2026 & 4 Januari 2027".
 String _formatDaftarTanggalCuti(List<DateTime> dates) {
+  const bulan = [
+    'Januari',
+    'Februari',
+    'Maret',
+    'April',
+    'Mei',
+    'Juni',
+    'Juli',
+    'Agustus',
+    'September',
+    'Oktober',
+    'November',
+    'Desember'
+  ];
   if (dates.isEmpty) return '-';
   final sorted = [...dates]..sort();
   final lintasTahun = sorted.any((d) => d.year != sorted.first.year);
-  final parts = sorted
-      .map((d) =>
-          '${d.day} ${_namaBulanCuti[d.month - 1]}${lintasTahun ? ' ${d.year}' : ''}')
-      .toList();
-  String teks = parts.length == 1
-      ? parts.first
-      : '${parts.sublist(0, parts.length - 1).join(', ')} & ${parts.last}';
+  // Tanggal dalam bulan yang sama digabung: nama bulan hanya ditulis di tanggal
+  // terakhir tiap bulan. Contoh: "31 Desember, 4 & 5 Januari 2027"
+  final tokens = <String>[];
+  for (int i = 0; i < sorted.length; i++) {
+    final d = sorted[i];
+    final akhirBulan = i == sorted.length - 1 ||
+        sorted[i + 1].month != d.month ||
+        sorted[i + 1].year != d.year;
+    if (akhirBulan) {
+      tokens.add(
+          '${d.day} ${bulan[d.month - 1]}${lintasTahun ? ' ${d.year}' : ''}');
+    } else {
+      tokens.add('${d.day}');
+    }
+  }
+  String teks = tokens.length == 1
+      ? tokens.first
+      : '${tokens.sublist(0, tokens.length - 1).join(', ')} & ${tokens.last}';
   if (!lintasTahun) teks = '$teks ${sorted.first.year}';
   return teks;
 }

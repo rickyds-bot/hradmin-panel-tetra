@@ -73,20 +73,29 @@ String _formatDaftarTanggalCuti(List<DateTime> dates) {
     'September',
     'Oktober',
     'November',
-    'Desember',
+    'Desember'
   ];
   if (dates.isEmpty) return '-';
   final sorted = [...dates]..sort();
   final lintasTahun = sorted.any((d) => d.year != sorted.first.year);
-  final parts = sorted
-      .map(
-        (d) =>
-            '${d.day} ${bulan[d.month - 1]}${lintasTahun ? ' ${d.year}' : ''}',
-      )
-      .toList();
-  String teks = parts.length == 1
-      ? parts.first
-      : '${parts.sublist(0, parts.length - 1).join(', ')} & ${parts.last}';
+  // Tanggal dalam bulan yang sama digabung: nama bulan hanya ditulis di tanggal
+  // terakhir tiap bulan. Contoh: "31 Desember, 4 & 5 Januari 2027"
+  final tokens = <String>[];
+  for (int i = 0; i < sorted.length; i++) {
+    final d = sorted[i];
+    final akhirBulan = i == sorted.length - 1 ||
+        sorted[i + 1].month != d.month ||
+        sorted[i + 1].year != d.year;
+    if (akhirBulan) {
+      tokens.add(
+          '${d.day} ${bulan[d.month - 1]}${lintasTahun ? ' ${d.year}' : ''}');
+    } else {
+      tokens.add('${d.day}');
+    }
+  }
+  String teks = tokens.length == 1
+      ? tokens.first
+      : '${tokens.sublist(0, tokens.length - 1).join(', ')} & ${tokens.last}';
   if (!lintasTahun) teks = '$teks ${sorted.first.year}';
   return teks;
 }
@@ -186,10 +195,10 @@ Future<void> _sesuaikanSaldoCuti({
   int newUsed = curUsed + delta;
   if (newUsed < 0) newUsed = 0;
 
-  await client
-      .from('leave_balance')
-      .update({'used_leave': newUsed, 'remaining_leave': curRemaining - delta})
-      .eq('user_id', userUuid);
+  await client.from('leave_balance').update({
+    'used_leave': newUsed,
+    'remaining_leave': curRemaining - delta,
+  }).eq('user_id', userUuid);
 }
 
 class WebCutiPage extends StatefulWidget {
@@ -256,9 +265,8 @@ class _WebCutiPageState extends State<WebCutiPage> {
         var mutableItem = Map<String, dynamic>.from(item);
 
         int? empId = int.tryParse(mutableItem['employee_id']?.toString() ?? '');
-        int? approverId = int.tryParse(
-          mutableItem['approved_by']?.toString() ?? '',
-        );
+        int? approverId =
+            int.tryParse(mutableItem['approved_by']?.toString() ?? '');
 
         mutableItem['employees'] = {
           'full_name': employeeMap[empId] ?? 'Karyawan Tidak Ditemukan',
@@ -292,10 +300,8 @@ class _WebCutiPageState extends State<WebCutiPage> {
 
     if (_selectedStatusFilter != 'all') {
       temp = temp.where((item) {
-        final status = (item['status'] ?? 'pending')
-            .toString()
-            .trim()
-            .toLowerCase();
+        final status =
+            (item['status'] ?? 'pending').toString().trim().toLowerCase();
         return status == _selectedStatusFilter;
       }).toList();
     }
@@ -303,9 +309,8 @@ class _WebCutiPageState extends State<WebCutiPage> {
     if (_searchNameCtrl.text.trim().isNotEmpty) {
       final search = _searchNameCtrl.text.trim().toLowerCase();
       temp = temp.where((item) {
-        final empName = (item['employees']?['full_name'] ?? '')
-            .toString()
-            .toLowerCase();
+        final empName =
+            (item['employees']?['full_name'] ?? '').toString().toLowerCase();
         return empName.contains(search);
       }).toList();
     }
@@ -546,11 +551,11 @@ class _WebCutiPageState extends State<WebCutiPage> {
                             fit: BoxFit.contain,
                             errorBuilder: (context, error, stackTrace) =>
                                 const Center(
-                                  child: Text(
-                                    'Gagal memuat pratinjau gambar.',
-                                    style: TextStyle(fontSize: 12),
-                                  ),
-                                ),
+                              child: Text(
+                                'Gagal memuat pratinjau gambar.',
+                                style: TextStyle(fontSize: 12),
+                              ),
+                            ),
                           ),
                         ),
                       )
@@ -625,13 +630,10 @@ class _WebCutiPageState extends State<WebCutiPage> {
 
       final int? adminEmpId = adminData?['id'];
 
-      await Supabase.instance.client
-          .from('leave_requests')
-          .update({
-            'status': newStatus,
-            if (newStatus != 'pending') 'approved_by': adminEmpId,
-          })
-          .eq('id', id);
+      await Supabase.instance.client.from('leave_requests').update({
+        'status': newStatus,
+        if (newStatus != 'pending') 'approved_by': adminEmpId
+      }).eq('id', id);
 
       try {
         await _sesuaikanSaldoCuti(
@@ -647,8 +649,7 @@ class _WebCutiPageState extends State<WebCutiPage> {
         // Saldo gagal diperbarui -> kembalikan status agar data tetap konsisten
         await Supabase.instance.client
             .from('leave_requests')
-            .update({'status': oldStatus})
-            .eq('id', id);
+            .update({'status': oldStatus}).eq('id', id);
         rethrow;
       }
 
@@ -729,7 +730,10 @@ class _WebCutiPageState extends State<WebCutiPage> {
                   ),
                   items: const [
                     DropdownMenuItem(value: 'all', child: Text('Semua Status')),
-                    DropdownMenuItem(value: 'pending', child: Text('Pending')),
+                    DropdownMenuItem(
+                      value: 'pending',
+                      child: Text('Pending'),
+                    ),
                     DropdownMenuItem(
                       value: 'approved',
                       child: Text('Approved'),
@@ -891,379 +895,416 @@ class _WebCutiPageState extends State<WebCutiPage> {
               child: _isLoading
                   ? const Center(child: CircularProgressIndicator())
                   : _filteredList.isEmpty
-                  ? Center(
-                      child: Text(
-                        'Data cuti atau izin tidak ditemukan.',
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 12,
-                          color: Colors.grey[600],
-                        ),
-                      ),
-                    )
-                  : LayoutBuilder(
-                      builder: (context, constraints) {
-                        return ScrollConfiguration(
-                          behavior: ScrollConfiguration.of(context).copyWith(
-                            dragDevices: {
-                              PointerDeviceKind.touch,
-                              PointerDeviceKind.mouse,
-                              PointerDeviceKind.trackpad,
-                            },
+                      ? Center(
+                          child: Text(
+                            'Data cuti atau izin tidak ditemukan.',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 12,
+                              color: Colors.grey[600],
+                            ),
                           ),
-                          child: Scrollbar(
-                            controller: _horizontalScroll,
-                            thumbVisibility: true,
-                            trackVisibility: true,
-                            child: SingleChildScrollView(
-                              controller: _horizontalScroll,
-                              scrollDirection: Axis.horizontal,
-                              child: ConstrainedBox(
-                                constraints: BoxConstraints(
-                                  minWidth: constraints.maxWidth,
-                                ),
-                                child: Scrollbar(
-                                  controller: _verticalScroll,
-                                  thumbVisibility: true,
-                                  child: StickyHeaderTable(
-                                    controller: _verticalScroll,
-                                    table: DataTable(
-                                      showCheckboxColumn: false,
-                                      headingRowColor: WidgetStateProperty.all(
-                                        Colors.grey[50],
-                                      ),
-                                      dataRowMaxHeight: 65,
-                                      headingTextStyle:
-                                          GoogleFonts.plusJakartaSans(
+                        )
+                      : LayoutBuilder(
+                          builder: (context, constraints) {
+                            return ScrollConfiguration(
+                              behavior:
+                                  ScrollConfiguration.of(context).copyWith(
+                                dragDevices: {
+                                  PointerDeviceKind.touch,
+                                  PointerDeviceKind.mouse,
+                                  PointerDeviceKind.trackpad,
+                                },
+                              ),
+                              child: Scrollbar(
+                                controller: _horizontalScroll,
+                                thumbVisibility: true,
+                                trackVisibility: true,
+                                child: SingleChildScrollView(
+                                  controller: _horizontalScroll,
+                                  scrollDirection: Axis.horizontal,
+                                  child: ConstrainedBox(
+                                    constraints: BoxConstraints(
+                                      minWidth: constraints.maxWidth,
+                                    ),
+                                    child: Scrollbar(
+                                      controller: _verticalScroll,
+                                      thumbVisibility: true,
+                                      child: StickyHeaderTable(
+                                        controller: _verticalScroll,
+                                        table: DataTable(
+                                          showCheckboxColumn: false,
+                                          headingRowColor:
+                                              WidgetStateProperty.all(
+                                            Colors.grey[50],
+                                          ),
+                                          dataRowMaxHeight: 65,
+                                          headingTextStyle:
+                                              GoogleFonts.plusJakartaSans(
                                             fontSize: 12,
                                             fontWeight: FontWeight.w600,
                                             color: Colors.black87,
                                           ),
-                                      dataTextStyle:
-                                          GoogleFonts.plusJakartaSans(
+                                          dataTextStyle:
+                                              GoogleFonts.plusJakartaSans(
                                             fontSize: 12,
                                             color: Colors.black87,
                                           ),
-                                      columns: const [
-                                        DataColumn(label: Text('No')),
-                                        DataColumn(label: Text('Karyawan')),
-                                        DataColumn(label: Text('Jenis')),
-                                        DataColumn(
-                                          label: Text('Rentang Tanggal'),
-                                        ),
-                                        DataColumn(label: Text('Alasan')),
-                                        DataColumn(label: Text('Lampiran')),
-                                        DataColumn(label: Text('Status')),
-                                        DataColumn(label: Text('Approved By')),
-                                        DataColumn(label: Text('Action')),
-                                      ],
-                                      rows: List<DataRow>.generate(
-                                        _filteredList.length > _rowsPerPage
-                                            ? _rowsPerPage
-                                            : _filteredList.length,
-                                        (index) {
-                                          final item = _filteredList[index];
-                                          final String empName =
-                                              item['employees']?['full_name'] ??
-                                              'Karyawan';
-                                          final String rawStatus =
-                                              (item['status'] ?? 'pending')
-                                                  .toString()
-                                                  .trim()
-                                                  .toLowerCase();
-                                          final statusColor = _getStatusColor(
-                                            rawStatus,
-                                          );
+                                          columns: const [
+                                            DataColumn(label: Text('No')),
+                                            DataColumn(label: Text('Karyawan')),
+                                            DataColumn(label: Text('Jenis')),
+                                            DataColumn(
+                                              label: Text('Rentang Tanggal'),
+                                            ),
+                                            DataColumn(label: Text('Alasan')),
+                                            DataColumn(label: Text('Lampiran')),
+                                            DataColumn(label: Text('Status')),
+                                            DataColumn(
+                                                label: Text('Approved By')),
+                                            DataColumn(label: Text('Action')),
+                                          ],
+                                          rows: List<DataRow>.generate(
+                                            _filteredList.length > _rowsPerPage
+                                                ? _rowsPerPage
+                                                : _filteredList.length,
+                                            (index) {
+                                              final item = _filteredList[index];
+                                              final String empName =
+                                                  item['employees']
+                                                          ?['full_name'] ??
+                                                      'Karyawan';
+                                              final String rawStatus =
+                                                  (item['status'] ?? 'pending')
+                                                      .toString()
+                                                      .trim()
+                                                      .toLowerCase();
+                                              final statusColor =
+                                                  _getStatusColor(
+                                                rawStatus,
+                                              );
 
-                                          return DataRow(
-                                            onSelectChanged: (selected) {
-                                              _showLeaveBalanceDialog(item);
-                                            },
-                                            cells: [
-                                              DataCell(Text('${index + 1}')),
-                                              DataCell(
-                                                Text(
-                                                  empName,
-                                                  style: const TextStyle(
-                                                    fontWeight: FontWeight.bold,
+                                              return DataRow(
+                                                onSelectChanged: (selected) {
+                                                  _showLeaveBalanceDialog(item);
+                                                },
+                                                cells: [
+                                                  DataCell(
+                                                      Text('${index + 1}')),
+                                                  DataCell(
+                                                    Text(
+                                                      empName,
+                                                      style: const TextStyle(
+                                                        fontWeight:
+                                                            FontWeight.bold,
+                                                      ),
+                                                    ),
                                                   ),
-                                                ),
-                                              ),
-                                              DataCell(
-                                                Container(
-                                                  padding:
-                                                      const EdgeInsets.symmetric(
+                                                  DataCell(
+                                                    Container(
+                                                      padding: const EdgeInsets
+                                                          .symmetric(
                                                         horizontal: 6,
                                                         vertical: 2,
                                                       ),
-                                                  decoration: BoxDecoration(
-                                                    color: Colors.blue
-                                                        .withOpacity(0.1),
-                                                    borderRadius:
-                                                        BorderRadius.circular(
+                                                      decoration: BoxDecoration(
+                                                        color: Colors.blue
+                                                            .withOpacity(0.1),
+                                                        borderRadius:
+                                                            BorderRadius
+                                                                .circular(
                                                           4,
                                                         ),
-                                                  ),
-                                                  child: Text(
-                                                    item['leave_type'] ??
-                                                        'Cuti',
-                                                    style: const TextStyle(
-                                                      color: Colors.blue,
-                                                      fontSize: 11,
-                                                      fontWeight:
-                                                          FontWeight.bold,
+                                                      ),
+                                                      child: Text(
+                                                        item['leave_type'] ??
+                                                            'Cuti',
+                                                        style: const TextStyle(
+                                                          color: Colors.blue,
+                                                          fontSize: 11,
+                                                          fontWeight:
+                                                              FontWeight.bold,
+                                                        ),
+                                                      ),
                                                     ),
                                                   ),
-                                                ),
-                                              ),
-                                              DataCell(
-                                                Text(
-                                                  _teksTanggalCuti(
-                                                    item,
-                                                    _formatTanggal,
+                                                  DataCell(
+                                                    Text(
+                                                      _teksTanggalCuti(
+                                                          item, _formatTanggal),
+                                                    ),
                                                   ),
-                                                ),
-                                              ),
-                                              DataCell(
-                                                SizedBox(
-                                                  width: 160,
-                                                  child: Text(
-                                                    item['reason'] ?? '-',
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                    maxLines: 2,
+                                                  DataCell(
+                                                    SizedBox(
+                                                      width: 160,
+                                                      child: Text(
+                                                        item['reason'] ?? '-',
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                        maxLines: 2,
+                                                      ),
+                                                    ),
                                                   ),
-                                                ),
-                                              ),
-                                              DataCell(
-                                                item['attachment_url'] != null
-                                                    ? ElevatedButton.icon(
-                                                        icon: const Icon(
-                                                          Icons.attach_file,
-                                                          size: 12,
-                                                        ),
-                                                        label: const Text(
-                                                          'Lihat',
-                                                          style: TextStyle(
-                                                            fontSize: 11,
-                                                          ),
-                                                        ),
-                                                        style: ElevatedButton.styleFrom(
-                                                          padding:
-                                                              const EdgeInsets.symmetric(
+                                                  DataCell(
+                                                    item['attachment_url'] !=
+                                                            null
+                                                        ? ElevatedButton.icon(
+                                                            icon: const Icon(
+                                                              Icons.attach_file,
+                                                              size: 12,
+                                                            ),
+                                                            label: const Text(
+                                                              'Lihat',
+                                                              style: TextStyle(
+                                                                fontSize: 11,
+                                                              ),
+                                                            ),
+                                                            style:
+                                                                ElevatedButton
+                                                                    .styleFrom(
+                                                              padding:
+                                                                  const EdgeInsets
+                                                                      .symmetric(
                                                                 horizontal: 8,
                                                                 vertical: 2,
                                                               ),
-                                                          backgroundColor:
-                                                              Colors.teal[50],
-                                                          foregroundColor:
-                                                              Colors.teal[800],
-                                                          elevation: 0,
-                                                        ),
-                                                        onPressed: () =>
-                                                            _showAttachmentDialog(
-                                                              item['attachment_url'],
+                                                              backgroundColor:
+                                                                  Colors
+                                                                      .teal[50],
+                                                              foregroundColor:
+                                                                  Colors.teal[
+                                                                      800],
+                                                              elevation: 0,
+                                                            ),
+                                                            onPressed: () =>
+                                                                _showAttachmentDialog(
+                                                              item[
+                                                                  'attachment_url'],
                                                               empName,
                                                             ),
-                                                      )
-                                                    : const Text(
-                                                        '-',
-                                                        style: TextStyle(
-                                                          color: Colors.grey,
-                                                        ),
-                                                      ),
-                                              ),
-                                              DataCell(
-                                                Container(
-                                                  padding:
-                                                      const EdgeInsets.symmetric(
+                                                          )
+                                                        : const Text(
+                                                            '-',
+                                                            style: TextStyle(
+                                                              color:
+                                                                  Colors.grey,
+                                                            ),
+                                                          ),
+                                                  ),
+                                                  DataCell(
+                                                    Container(
+                                                      padding: const EdgeInsets
+                                                          .symmetric(
                                                         horizontal: 8,
                                                         vertical: 2,
                                                       ),
-                                                  decoration: BoxDecoration(
-                                                    color: statusColor
-                                                        .withOpacity(0.1),
-                                                    borderRadius:
-                                                        BorderRadius.circular(
+                                                      decoration: BoxDecoration(
+                                                        color: statusColor
+                                                            .withOpacity(0.1),
+                                                        borderRadius:
+                                                            BorderRadius
+                                                                .circular(
                                                           4,
                                                         ),
-                                                    border: Border.all(
-                                                      color: statusColor,
-                                                      width: 0.5,
+                                                        border: Border.all(
+                                                          color: statusColor,
+                                                          width: 0.5,
+                                                        ),
+                                                      ),
+                                                      child: Text(
+                                                        rawStatus.toUpperCase(),
+                                                        style: TextStyle(
+                                                          color: statusColor,
+                                                          fontSize: 10,
+                                                          fontWeight:
+                                                              FontWeight.bold,
+                                                        ),
+                                                      ),
                                                     ),
                                                   ),
-                                                  child: Text(
-                                                    rawStatus.toUpperCase(),
-                                                    style: TextStyle(
-                                                      color: statusColor,
-                                                      fontSize: 10,
-                                                      fontWeight:
-                                                          FontWeight.bold,
-                                                    ),
-                                                  ),
-                                                ),
-                                              ),
-                                              DataCell(
-                                                Text(
-                                                  item['approver_name'] ?? '-',
-                                                  style: TextStyle(
-                                                    color: Colors.grey[700],
-                                                    fontStyle: FontStyle.italic,
-                                                  ),
-                                                ),
-                                              ),
-                                              DataCell(
-                                                Row(
-                                                  mainAxisSize:
-                                                      MainAxisSize.min,
-                                                  children: [
-                                                    if (rawStatus ==
-                                                        'pending') ...[
-                                                      ElevatedButton(
-                                                        style: ElevatedButton.styleFrom(
-                                                          backgroundColor:
-                                                              Colors.green,
-                                                          foregroundColor:
-                                                              Colors.white,
-                                                          minimumSize:
-                                                              const Size(
+                                                  DataCell(Text(
+                                                      item['approver_name'] ??
+                                                          '-',
+                                                      style: TextStyle(
+                                                          color:
+                                                              Colors.grey[700],
+                                                          fontStyle: FontStyle
+                                                              .italic))),
+                                                  DataCell(
+                                                    Row(
+                                                      mainAxisSize:
+                                                          MainAxisSize.min,
+                                                      children: [
+                                                        if (rawStatus ==
+                                                            'pending') ...[
+                                                          ElevatedButton(
+                                                            style:
+                                                                ElevatedButton
+                                                                    .styleFrom(
+                                                              backgroundColor:
+                                                                  Colors.green,
+                                                              foregroundColor:
+                                                                  Colors.white,
+                                                              minimumSize:
+                                                                  const Size(
                                                                 60,
                                                                 30,
                                                               ),
-                                                          padding:
-                                                              const EdgeInsets.symmetric(
+                                                              padding:
+                                                                  const EdgeInsets
+                                                                      .symmetric(
                                                                 horizontal: 10,
                                                               ),
-                                                          shape: RoundedRectangleBorder(
-                                                            borderRadius:
-                                                                BorderRadius.circular(
+                                                              shape:
+                                                                  RoundedRectangleBorder(
+                                                                borderRadius:
+                                                                    BorderRadius
+                                                                        .circular(
                                                                   6,
                                                                 ),
-                                                          ),
-                                                        ),
-                                                        onPressed: () => _updateStatusCutiAdmin(
-                                                          item['id'],
-                                                          'approved',
-                                                          item['employee_id'],
-                                                          item['user_id'],
-                                                          item['start_date'],
-                                                          item['end_date'],
-                                                          leaveType:
-                                                              item['leave_type']
+                                                              ),
+                                                            ),
+                                                            onPressed: () =>
+                                                                _updateStatusCutiAdmin(
+                                                              item['id'],
+                                                              'approved',
+                                                              item[
+                                                                  'employee_id'],
+                                                              item['user_id'],
+                                                              item[
+                                                                  'start_date'],
+                                                              item['end_date'],
+                                                              leaveType: item[
+                                                                      'leave_type']
                                                                   ?.toString(),
-                                                          leaveDates:
-                                                              item['leave_dates']
+                                                              leaveDates: item[
+                                                                      'leave_dates']
                                                                   as List?,
-                                                        ),
-                                                        child: const Text(
-                                                          'Setujui',
-                                                          style: TextStyle(
-                                                            fontSize: 11,
+                                                            ),
+                                                            child: const Text(
+                                                              'Setujui',
+                                                              style: TextStyle(
+                                                                fontSize: 11,
+                                                              ),
+                                                            ),
                                                           ),
-                                                        ),
-                                                      ),
-                                                      const SizedBox(width: 8),
-                                                      OutlinedButton(
-                                                        style: OutlinedButton.styleFrom(
-                                                          foregroundColor:
-                                                              Colors.red,
-                                                          side:
-                                                              const BorderSide(
+                                                          const SizedBox(
+                                                              width: 8),
+                                                          OutlinedButton(
+                                                            style:
+                                                                OutlinedButton
+                                                                    .styleFrom(
+                                                              foregroundColor:
+                                                                  Colors.red,
+                                                              side:
+                                                                  const BorderSide(
                                                                 color:
                                                                     Colors.red,
                                                               ),
-                                                          minimumSize:
-                                                              const Size(
+                                                              minimumSize:
+                                                                  const Size(
                                                                 50,
                                                                 30,
                                                               ),
-                                                          padding:
-                                                              const EdgeInsets.symmetric(
+                                                              padding:
+                                                                  const EdgeInsets
+                                                                      .symmetric(
                                                                 horizontal: 10,
                                                               ),
-                                                          shape: RoundedRectangleBorder(
-                                                            borderRadius:
-                                                                BorderRadius.circular(
+                                                              shape:
+                                                                  RoundedRectangleBorder(
+                                                                borderRadius:
+                                                                    BorderRadius
+                                                                        .circular(
                                                                   6,
                                                                 ),
-                                                          ),
-                                                        ),
-                                                        onPressed: () => _updateStatusCutiAdmin(
-                                                          item['id'],
-                                                          'rejected',
-                                                          item['employee_id'],
-                                                          item['user_id'],
-                                                          item['start_date'],
-                                                          item['end_date'],
-                                                          leaveType:
-                                                              item['leave_type']
+                                                              ),
+                                                            ),
+                                                            onPressed: () =>
+                                                                _updateStatusCutiAdmin(
+                                                              item['id'],
+                                                              'rejected',
+                                                              item[
+                                                                  'employee_id'],
+                                                              item['user_id'],
+                                                              item[
+                                                                  'start_date'],
+                                                              item['end_date'],
+                                                              leaveType: item[
+                                                                      'leave_type']
                                                                   ?.toString(),
-                                                          leaveDates:
-                                                              item['leave_dates']
+                                                              leaveDates: item[
+                                                                      'leave_dates']
                                                                   as List?,
-                                                        ),
-                                                        child: const Text(
-                                                          'Tolak',
-                                                          style: TextStyle(
-                                                            fontSize: 11,
+                                                            ),
+                                                            child: const Text(
+                                                              'Tolak',
+                                                              style: TextStyle(
+                                                                fontSize: 11,
+                                                              ),
+                                                            ),
                                                           ),
-                                                        ),
-                                                      ),
-                                                      const SizedBox(width: 8),
-                                                    ],
-                                                    IconButton(
-                                                      icon: const Icon(
-                                                        Icons.edit_note,
-                                                        color: Colors.blue,
-                                                        size: 20,
-                                                      ),
-                                                      tooltip: 'Ubah Status',
-                                                      padding: EdgeInsets.zero,
-                                                      constraints:
-                                                          const BoxConstraints(),
-                                                      onPressed: () {
-                                                        showDialog(
-                                                          context: context,
-                                                          barrierDismissible:
-                                                              false,
-                                                          builder: (context) =>
-                                                              EditStatusCutiDialog(
+                                                          const SizedBox(
+                                                              width: 8),
+                                                        ],
+                                                        IconButton(
+                                                          icon: const Icon(
+                                                            Icons.edit_note,
+                                                            color: Colors.blue,
+                                                            size: 20,
+                                                          ),
+                                                          tooltip:
+                                                              'Ubah Status',
+                                                          padding:
+                                                              EdgeInsets.zero,
+                                                          constraints:
+                                                              const BoxConstraints(),
+                                                          onPressed: () {
+                                                            showDialog(
+                                                              context: context,
+                                                              barrierDismissible:
+                                                                  false,
+                                                              builder: (context) =>
+                                                                  EditStatusCutiDialog(
                                                                 cutiData: item,
                                                                 onSuccess:
                                                                     _fetchCutiData,
                                                               ),
-                                                        );
-                                                      },
+                                                            );
+                                                          },
+                                                        ),
+                                                        const SizedBox(
+                                                            width: 8),
+                                                        IconButton(
+                                                          icon: const Icon(
+                                                            Icons
+                                                                .delete_outline,
+                                                            color: Colors.red,
+                                                            size: 20,
+                                                          ),
+                                                          tooltip: 'Hapus Data',
+                                                          padding:
+                                                              EdgeInsets.zero,
+                                                          constraints:
+                                                              const BoxConstraints(),
+                                                          onPressed: () =>
+                                                              _deleteCuti(item),
+                                                        ),
+                                                      ],
                                                     ),
-                                                    const SizedBox(width: 8),
-                                                    IconButton(
-                                                      icon: const Icon(
-                                                        Icons.delete_outline,
-                                                        color: Colors.red,
-                                                        size: 20,
-                                                      ),
-                                                      tooltip: 'Hapus Data',
-                                                      padding: EdgeInsets.zero,
-                                                      constraints:
-                                                          const BoxConstraints(),
-                                                      onPressed: () =>
-                                                          _deleteCuti(item),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                            ],
-                                          );
-                                        },
+                                                  ),
+                                                ],
+                                              );
+                                            },
+                                          ),
+                                        ),
                                       ),
                                     ),
                                   ),
                                 ),
                               ),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
+                            );
+                          },
+                        ),
             ),
           ),
         ],
@@ -1696,13 +1737,10 @@ class _EditStatusCutiDialogState extends State<EditStatusCutiDialog> {
           .trim()
           .toLowerCase();
 
-      await Supabase.instance.client
-          .from('leave_requests')
-          .update({
-            'status': _selectedStatus,
-            if (_selectedStatus != 'pending') 'approved_by': adminEmpId,
-          })
-          .eq('id', widget.cutiData['id']);
+      await Supabase.instance.client.from('leave_requests').update({
+        'status': _selectedStatus,
+        if (_selectedStatus != 'pending') 'approved_by': adminEmpId,
+      }).eq('id', widget.cutiData['id']);
 
       try {
         await _sesuaikanSaldoCuti(
@@ -1717,8 +1755,7 @@ class _EditStatusCutiDialogState extends State<EditStatusCutiDialog> {
       } catch (e) {
         await Supabase.instance.client
             .from('leave_requests')
-            .update({'status': oldStatus})
-            .eq('id', widget.cutiData['id']);
+            .update({'status': oldStatus}).eq('id', widget.cutiData['id']);
         rethrow;
       }
 
