@@ -1479,30 +1479,37 @@ class _WebDashboardContentState extends State<WebDashboardContent> {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Expanded(
-                              child: RichText(
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                text: TextSpan(
-                                  children: [
-                                    TextSpan(
-                                      text: emp['status'] == 'Magang'
-                                          ? '${emp['name']} (Magang) '
-                                          : '${emp['name']} ',
+                              child: Row(
+                                children: [
+                                  Flexible(
+                                    flex: 3,
+                                    child: Text(
+                                      emp['status'] == 'Magang'
+                                          ? '${emp['name']} (Magang)'
+                                          : '${emp['name']}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                       style: GoogleFonts.plusJakartaSans(
                                         fontSize: 12,
                                         fontWeight: FontWeight.bold,
                                         color: Colors.black87,
                                       ),
                                     ),
-                                    TextSpan(
-                                      text: 'No: ${emp['contract_number']}',
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Flexible(
+                                    flex: 4,
+                                    child: Text(
+                                      'No: ${emp['contract_number']}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                       style: GoogleFonts.plusJakartaSans(
                                         fontSize: 11,
                                         color: Colors.grey[600],
                                       ),
                                     ),
-                                  ],
-                                ),
+                                  ),
+                                ],
                               ),
                             ),
                             const SizedBox(width: 8),

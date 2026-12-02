@@ -139,7 +139,8 @@ Future<int> _hitungHariCutiDariDaftar(List<DateTime> dates) async {
 //  banyak  : Cuti Tahunan    -> pilih tanggal satu per satu (Sabtu/Minggu/tgl merah dikunci)
 //  satu    : Cuti Melahirkan -> pilih tanggal mulai, selesai otomatis 3 bulan
 //  rentang : Cuti Khusus     -> ketuk tanggal mulai lalu tanggal selesai
-enum _ModePilihTanggal { banyak, satu, rentang }
+enum _ModePilihTanggal { banyak, satu, rentang, tunggal }
+// tunggal : Lembur -> pilih satu tanggal saja (tanpa tanggal selesai otomatis)
 
 Future<List<DateTime>?> _showPilihTanggalCuti(
   BuildContext context, {
@@ -226,6 +227,7 @@ class _MultiDatePickerDialogState extends State<_MultiDatePickerDialog> {
       case _ModePilihTanggal.banyak:
         return _dipilih.contains(_kunci.format(d));
       case _ModePilihTanggal.satu:
+      case _ModePilihTanggal.tunggal:
         return _awal != null && _awal == d;
       case _ModePilihTanggal.rentang:
         return (_awal != null && _awal == d) || (_akhir != null && _akhir == d);
@@ -247,6 +249,7 @@ class _MultiDatePickerDialogState extends State<_MultiDatePickerDialog> {
           if (!_dipilih.remove(k)) _dipilih.add(k);
           break;
         case _ModePilihTanggal.satu:
+        case _ModePilihTanggal.tunggal:
           _awal = d;
           break;
         case _ModePilihTanggal.rentang:
@@ -274,6 +277,7 @@ class _MultiDatePickerDialogState extends State<_MultiDatePickerDialog> {
         if (_dipilih.isEmpty) return null;
         return _dipilih.map((k) => DateTime.parse(k)).toList()..sort();
       case _ModePilihTanggal.satu:
+      case _ModePilihTanggal.tunggal:
         return _awal == null ? null : [_awal!];
       case _ModePilihTanggal.rentang:
         return _awal == null ? null : [_awal!, _akhir ?? _awal!];
@@ -287,6 +291,9 @@ class _MultiDatePickerDialogState extends State<_MultiDatePickerDialog> {
         return l == null
             ? 'Belum ada tanggal dipilih'
             : '${l.length} hari dipilih: ${_formatDaftarTanggalCuti(l)}';
+      case _ModePilihTanggal.tunggal:
+        if (_awal == null) return 'Belum ada tanggal dipilih';
+        return 'Lembur ${_fmtLengkapCuti(_awal!)}';
       case _ModePilihTanggal.satu:
         if (_awal == null) return 'Belum ada tanggal mulai dipilih';
         return 'Mulai ${_fmtLengkapCuti(_awal!)}\nSelesai ${_fmtLengkapCuti(portalHitungTanggalSelesaiMelahirkan(_awal!))}';
@@ -303,6 +310,8 @@ class _MultiDatePickerDialogState extends State<_MultiDatePickerDialog> {
     switch (widget.mode) {
       case _ModePilihTanggal.banyak:
         return 'Sabtu, Minggu & tanggal merah tidak dapat dipilih';
+      case _ModePilihTanggal.tunggal:
+        return 'Ketuk satu tanggal lembur';
       case _ModePilihTanggal.satu:
         return 'Tanggal selesai dihitung otomatis 3 bulan';
       case _ModePilihTanggal.rentang:
@@ -963,14 +972,16 @@ class _WebLemburFormState extends State<_WebLemburForm> {
   }
 
   Future<void> _pickDate() async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: DateTime.now(),
-      // Lembur boleh diajukan sampai 3 minggu (21 hari) setelah tanggal lembur
+    // Lembur boleh diajukan sampai 3 minggu (21 hari) setelah tanggal lembur
+    final hasil = await _showPilihTanggalCuti(
+      context,
       firstDate: DateTime.now().subtract(const Duration(days: 21)),
       lastDate: DateTime.now().add(const Duration(days: 7)),
+      initial: _selectedDate == null ? [] : [_selectedDate!],
+      mode: _ModePilihTanggal.tunggal,
+      judul: 'Pilih Tanggal Lembur',
     );
-    if (picked != null) setState(() => _selectedDate = picked);
+    if (hasil != null) setState(() => _selectedDate = hasil.first);
   }
 
   Future<void> _pickTime({required bool isStart}) async {

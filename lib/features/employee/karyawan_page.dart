@@ -14,6 +14,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'dart:io';
 import 'package:camera/camera.dart';
 import 'kamera_absen_page.dart';
@@ -1375,7 +1376,8 @@ String _formatDaftarTanggalCuti(List<DateTime> dates) {
 //  banyak  : Cuti Tahunan   -> pilih tanggal satu per satu (Sabtu/Minggu/tgl merah dikunci)
 //  satu    : Cuti Melahirkan -> pilih tanggal mulai, tanggal selesai otomatis 3 bulan
 //  rentang : Cuti Khusus     -> ketuk tanggal mulai lalu tanggal selesai
-enum _ModePilihTanggal { banyak, satu, rentang }
+enum _ModePilihTanggal { banyak, satu, rentang, tunggal }
+// tunggal : Lembur -> pilih satu tanggal saja (tanpa tanggal selesai otomatis)
 
 // Hasil: banyak -> semua tanggal terpilih (urut); satu -> [mulai];
 // rentang -> [mulai, selesai].
@@ -1465,6 +1467,7 @@ class _MultiDatePickerDialogState extends State<_MultiDatePickerDialog> {
       case _ModePilihTanggal.banyak:
         return _dipilih.contains(_kunci.format(d));
       case _ModePilihTanggal.satu:
+      case _ModePilihTanggal.tunggal:
         return _awal != null && _awal == d;
       case _ModePilihTanggal.rentang:
         return (_awal != null && _awal == d) || (_akhir != null && _akhir == d);
@@ -1486,6 +1489,7 @@ class _MultiDatePickerDialogState extends State<_MultiDatePickerDialog> {
           if (!_dipilih.remove(k)) _dipilih.add(k);
           break;
         case _ModePilihTanggal.satu:
+        case _ModePilihTanggal.tunggal:
           _awal = d;
           break;
         case _ModePilihTanggal.rentang:
@@ -1513,6 +1517,7 @@ class _MultiDatePickerDialogState extends State<_MultiDatePickerDialog> {
         if (_dipilih.isEmpty) return null;
         return _dipilih.map((k) => DateTime.parse(k)).toList()..sort();
       case _ModePilihTanggal.satu:
+      case _ModePilihTanggal.tunggal:
         return _awal == null ? null : [_awal!];
       case _ModePilihTanggal.rentang:
         return _awal == null ? null : [_awal!, _akhir ?? _awal!];
@@ -1527,6 +1532,9 @@ class _MultiDatePickerDialogState extends State<_MultiDatePickerDialog> {
         return l == null
             ? 'Belum ada tanggal dipilih'
             : '${l.length} hari dipilih: ${_formatDaftarTanggalCuti(l)}';
+      case _ModePilihTanggal.tunggal:
+        if (_awal == null) return 'Belum ada tanggal dipilih';
+        return 'Lembur ${fmt.format(_awal!)}';
       case _ModePilihTanggal.satu:
         if (_awal == null) return 'Belum ada tanggal mulai dipilih';
         return 'Mulai ${fmt.format(_awal!)}\nSelesai ${fmt.format(_hitungTanggalSelesaiMelahirkan(_awal!))}';
@@ -1543,6 +1551,8 @@ class _MultiDatePickerDialogState extends State<_MultiDatePickerDialog> {
     switch (widget.mode) {
       case _ModePilihTanggal.banyak:
         return 'Sabtu, Minggu & tanggal merah tidak dapat dipilih';
+      case _ModePilihTanggal.tunggal:
+        return 'Ketuk satu tanggal lembur';
       case _ModePilihTanggal.satu:
         return 'Tanggal selesai dihitung otomatis 3 bulan';
       case _ModePilihTanggal.rentang:
@@ -2471,15 +2481,17 @@ class _LemburKaryawanTabState extends State<LemburKaryawanTab> {
   Key _riwayatKey = UniqueKey();
 
   Future<void> _pickDate() async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: DateTime.now(),
-      // Lembur boleh diajukan sampai 3 minggu (21 hari) setelah tanggal lembur
+    // Lembur boleh diajukan sampai 3 minggu (21 hari) setelah tanggal lembur
+    final hasil = await _showPilihTanggalCuti(
+      context,
       firstDate: DateTime.now().subtract(const Duration(days: 21)),
       lastDate: DateTime.now().add(const Duration(days: 7)),
+      initial: _selectedDate == null ? [] : [_selectedDate!],
+      mode: _ModePilihTanggal.tunggal,
+      judul: 'Pilih Tanggal Lembur',
     );
-    if (picked != null) {
-      setState(() => _selectedDate = picked);
+    if (hasil != null) {
+      setState(() => _selectedDate = hasil.first);
     }
   }
 
@@ -3432,17 +3444,18 @@ class _RiwayatLemburListState extends State<RiwayatLemburList> {
                         borderRadius: BorderRadius.circular(8)),
                   ),
                   onPressed: () async {
-                    final picked = await showDateRangePicker(
-                      context: context,
+                    final hasil = await _showPilihTanggalCuti(
+                      context,
                       firstDate: DateTime(2020),
                       lastDate: DateTime(2030),
-                      initialDateRange:
-                          DateTimeRange(start: _startDate, end: _endDate),
+                      initial: [_startDate, _endDate],
+                      mode: _ModePilihTanggal.rentang,
+                      judul: 'Pilih Periode Laporan Lembur',
                     );
-                    if (picked != null) {
+                    if (hasil != null) {
                       setState(() {
-                        _startDate = picked.start;
-                        _endDate = picked.end;
+                        _startDate = hasil.first;
+                        _endDate = hasil.last;
                       });
                       // Tidak memanggil _loadData() di sini agar UI riwayat tetap utuh!
                     }
@@ -4238,6 +4251,16 @@ class _ProfilKaryawanTabState extends State<ProfilKaryawanTab> {
   String? _profileImageUrl;
   bool _isUploadingPhoto = false;
 
+  String _appVersion = ''; // versi aplikasi (dari pubspec.yaml)
+
+  Future<void> _loadAppVersion() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      if (!mounted) return;
+      setState(() => _appVersion = info.version); // tanpa build number
+    } catch (_) {}
+  }
+
   DateTime? _parseDateAman(String? dateStr) {
     if (dateStr == null || dateStr.trim().isEmpty || dateStr == 'null')
       return null;
@@ -4271,6 +4294,7 @@ class _ProfilKaryawanTabState extends State<ProfilKaryawanTab> {
   void initState() {
     super.initState();
     _loadDataToForm();
+    _loadAppVersion();
   }
 
   @override
@@ -5371,6 +5395,16 @@ class _ProfilKaryawanTabState extends State<ProfilKaryawanTab> {
                             },
                           ),
                         ),
+                      if (_appVersion.isNotEmpty) ...[
+                        const SizedBox(height: 16),
+                        Center(
+                          child: Text(
+                            'Versi $_appVersion',
+                            style: TextStyle(
+                                fontSize: 11, color: Colors.grey.shade500),
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 30),
                     ],
                   ),
