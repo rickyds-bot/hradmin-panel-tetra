@@ -2495,12 +2495,60 @@ class LemburKaryawanTab extends StatefulWidget {
   _LemburKaryawanTabState createState() => _LemburKaryawanTabState();
 }
 
+// ============================================================================
+// --- OPSI LEMBUR OTOMATIS (berdasarkan data kehadiran) ---
+// ============================================================================
+class _LemburOpsi {
+  final String judul;
+  final String rincian;
+  final TimeOfDay mulai;
+  final TimeOfDay selesai;
+  final int menit;
+  const _LemburOpsi({
+    required this.judul,
+    required this.rincian,
+    required this.mulai,
+    required this.selesai,
+    required this.menit,
+  });
+}
+
+String _fmtJamLembur(DateTime d) =>
+    '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+
+String _fmtDurasiLembur(int menit) {
+  final j = menit ~/ 60;
+  final m = menit % 60;
+  if (j > 0 && m > 0) return '$j jam $m menit';
+  if (j > 0) return '$j jam';
+  return '$m menit';
+}
+
 class _LemburKaryawanTabState extends State<LemburKaryawanTab> {
   final _reasonCtrl = TextEditingController();
   DateTime? _selectedDate;
   TimeOfDay? _startTime;
   TimeOfDay? _endTime;
   bool _isSubmitting = false;
+
+  // --- Opsi lembur otomatis dari data kehadiran ---
+  List<_LemburOpsi> _opsiLembur = [];
+  int? _opsiTerpilih;
+  bool _loadingOpsi = false;
+  bool _manualMode = false;
+  String? _infoKehadiran;
+
+  bool get _isSecurity =>
+      (widget.userData['jabatan_name'] ?? '').toString().trim().toLowerCase() ==
+      'security';
+
+  void _resetOpsiLembur() {
+    _opsiLembur = [];
+    _opsiTerpilih = null;
+    _loadingOpsi = false;
+    _manualMode = false;
+    _infoKehadiran = null;
+  }
 
   Key _riwayatKey = UniqueKey();
 
@@ -2516,6 +2564,7 @@ class _LemburKaryawanTabState extends State<LemburKaryawanTab> {
     );
     if (hasil != null) {
       setState(() => _selectedDate = hasil.first);
+      _muatOpsiLembur();
     }
   }
 
@@ -2539,6 +2588,390 @@ class _LemburKaryawanTabState extends State<LemburKaryawanTab> {
         }
       });
     }
+  }
+
+  /// Cek kehadiran pada tanggal terpilih lalu susun pilihan jam lembur:
+  /// - Lembur sore/malam : 18:00 s/d check-out (check-out harus lewat 18:00)
+  /// - Lembur pagi (Driver, OB) : check-in s/d 08:00 (check-in sebelum 08:00)
+  Future<void> _muatOpsiLembur() async {
+    final tgl = _selectedDate;
+    if (tgl == null) return;
+
+    setState(() {
+      _resetOpsiLembur();
+      _startTime = null;
+      _endTime = null;
+    });
+
+    // Security memakai sistem shift, jadi tetap isi jam manual.
+    if (_isSecurity) {
+      setState(() => _manualMode = true);
+      return;
+    }
+
+    setState(() => _loadingOpsi = true);
+    try {
+      final awal = DateTime(tgl.year, tgl.month, tgl.day);
+      final akhir = awal.add(const Duration(days: 1));
+
+      final rows = await Supabase.instance.client
+          .from('attendance')
+          .select('status, created_at')
+          .eq('employee_id', widget.userData['id'])
+          .gte('created_at', awal.toUtc().toIso8601String())
+          .lt('created_at', akhir.toUtc().toIso8601String())
+          .order('created_at', ascending: true);
+
+      // Abaikan hasil lama jika user sudah mengganti tanggal.
+      if (!mounted || _selectedDate != tgl) return;
+
+      DateTime? checkIn;
+      DateTime? checkOut;
+      for (final r in rows) {
+        final dt =
+            DateTime.tryParse((r['created_at'] ?? '').toString())?.toLocal();
+        if (dt == null) continue;
+        final st = (r['status'] ?? '').toString().toLowerCase();
+        if (st.contains('out')) {
+          if (checkOut == null || dt.isAfter(checkOut)) checkOut = dt;
+        } else if (st.contains('in')) {
+          if (checkIn == null || dt.isBefore(checkIn)) checkIn = dt;
+        }
+      }
+
+      final jabatan = (widget.userData['jabatan_name'] ?? '')
+          .toString()
+          .trim()
+          .toLowerCase();
+      // Driver & OB: bisa lembur pagi (CS hanya lembur sore/malam) (check-in sebelum 08:00)
+      final bool bisaLemburPagi = const ['driver', 'ob'].contains(jabatan);
+      // Aturan minimal 60 menit
+      final int minMenit = 60;
+
+      final List<_LemburOpsi> opsi = [];
+
+      // Lembur pagi (Driver/OB): check-in sebelum 08:00
+      if (bisaLemburPagi && checkIn != null) {
+        final mulai = DateTime(
+            tgl.year, tgl.month, tgl.day, checkIn.hour, checkIn.minute);
+        final batas = DateTime(tgl.year, tgl.month, tgl.day, 8, 0);
+        final menit = batas.difference(mulai).inMinutes;
+        if (menit >= minMenit) {
+          opsi.add(_LemburOpsi(
+            judul: 'Lembur Pagi',
+            rincian: '${_fmtJamLembur(mulai)} - 08:00',
+            menit: menit,
+            mulai: TimeOfDay(hour: mulai.hour, minute: mulai.minute),
+            selesai: const TimeOfDay(hour: 8, minute: 0),
+          ));
+        }
+      }
+
+      // Lembur sore/malam: check-out setelah 18:00
+      if (checkOut != null) {
+        final batas = DateTime(tgl.year, tgl.month, tgl.day, 18, 0);
+        final selesai = DateTime(
+            tgl.year, tgl.month, tgl.day, checkOut.hour, checkOut.minute);
+        final menit = selesai.difference(batas).inMinutes;
+        if (menit >= minMenit) {
+          opsi.add(_LemburOpsi(
+            judul: 'Lembur Sore/Malam',
+            rincian: '18:00 - ${_fmtJamLembur(selesai)}',
+            menit: menit,
+            mulai: const TimeOfDay(hour: 18, minute: 0),
+            selesai: TimeOfDay(hour: selesai.hour, minute: selesai.minute),
+          ));
+        }
+      }
+
+      setState(() {
+        _loadingOpsi = false;
+        _opsiLembur = opsi;
+        _infoKehadiran =
+            'Check-in: ${checkIn != null ? _fmtJamLembur(checkIn) : '-'}  |  Check-out: ${checkOut != null ? _fmtJamLembur(checkOut) : '-'}';
+        // Hanya satu pilihan -> langsung terpilih.
+        if (opsi.length == 1) {
+          _opsiTerpilih = 0;
+          _startTime = opsi.first.mulai;
+          _endTime = opsi.first.selesai;
+        } else if (opsi.isEmpty) {
+          _manualMode = true;
+        }
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadingOpsi = false;
+        _manualMode = true;
+        _infoKehadiran = 'Gagal membaca data kehadiran: $e';
+      });
+    }
+  }
+
+  void _pilihOpsi(int index) {
+    setState(() {
+      _manualMode = false;
+      _opsiTerpilih = index;
+      _startTime = _opsiLembur[index].mulai;
+      _endTime = _opsiLembur[index].selesai;
+    });
+  }
+
+  Widget _kartuOpsiLembur({
+    required IconData icon,
+    required Color warna,
+    required String judul,
+    required String rincian,
+    String? badge,
+    required bool terpilih,
+    required VoidCallback onTap,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          width: double.infinity,
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: terpilih ? warna.withOpacity(0.08) : Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: terpilih ? warna : Colors.grey.shade300,
+              width: terpilih ? 1.8 : 1,
+            ),
+            boxShadow: terpilih
+                ? [
+                    BoxShadow(
+                      color: warna.withOpacity(0.15),
+                      blurRadius: 8,
+                      offset: const Offset(0, 3),
+                    ),
+                  ]
+                : null,
+          ),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(9),
+                decoration: BoxDecoration(
+                  color: warna.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icon, color: warna, size: 22),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(judul,
+                        style: const TextStyle(
+                            fontSize: 13, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 3),
+                    Text(rincian,
+                        style: TextStyle(
+                            fontSize: 12.5,
+                            color: Colors.grey.shade800,
+                            fontWeight: FontWeight.w600)),
+                  ],
+                ),
+              ),
+              if (badge != null)
+                Container(
+                  margin: const EdgeInsets.only(right: 8),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: warna.withOpacity(0.12),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(badge,
+                      style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.bold,
+                          color: warna)),
+                ),
+              Icon(
+                terpilih
+                    ? Icons.check_circle_rounded
+                    : Icons.radio_button_unchecked,
+                color: terpilih ? warna : Colors.grey.shade400,
+                size: 22,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Bagian jam pada form: pilihan otomatis dari kehadiran + opsi manual
+  /// (manual selalu tersedia).
+  Widget _buildBagianJamLembur() {
+    if (_selectedDate == null) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: Colors.blue.shade50,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.auto_awesome, size: 18, color: Colors.blue.shade700),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Pilih tanggal lembur dahulu. Jam lembur akan terisi otomatis dari data kehadiran.',
+                style: TextStyle(
+                    fontSize: 11.5, color: Colors.blue.shade900, height: 1.35),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (_loadingOpsi) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 12),
+        child: Row(
+          children: [
+            SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(strokeWidth: 2)),
+            SizedBox(width: 10),
+            Text('Mengecek data kehadiran...', style: TextStyle(fontSize: 12)),
+          ],
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Pilih Jam Lembur',
+            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold)),
+        if (_infoKehadiran != null) ...[
+          const SizedBox(height: 6),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: Colors.grey.shade100,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.fingerprint, size: 15, color: Colors.grey.shade700),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(_infoKehadiran!,
+                      style:
+                          TextStyle(fontSize: 11, color: Colors.grey.shade800)),
+                ),
+              ],
+            ),
+          ),
+        ],
+        const SizedBox(height: 10),
+        if (_opsiLembur.isEmpty && !_isSecurity)
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.orange.shade50,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Colors.orange.shade200),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.info_outline,
+                    size: 18, color: Colors.orange.shade800),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Text(
+                    'Tidak ada jam lembur otomatis pada tanggal ini. Lembur sore/malam: check-out setelah 18:00. Lembur pagi (Driver, OB): check-in sebelum 08:00. Gunakan pilihan manual di bawah.',
+                    style: TextStyle(fontSize: 11.5, height: 1.4),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ...List.generate(_opsiLembur.length, (i) {
+          final o = _opsiLembur[i];
+          final bool pagi = o.judul.contains('Pagi');
+          return _kartuOpsiLembur(
+            icon: pagi ? Icons.wb_twilight_rounded : Icons.nights_stay_rounded,
+            warna: pagi ? Colors.orange.shade800 : Colors.indigo.shade600,
+            judul: o.judul,
+            rincian: o.rincian,
+            badge: _fmtDurasiLembur(o.menit),
+            terpilih: !_manualMode && _opsiTerpilih == i,
+            onTap: () => _pilihOpsi(i),
+          );
+        }),
+        _kartuOpsiLembur(
+          icon: Icons.edit_calendar_rounded,
+          warna: Colors.teal.shade700,
+          judul: 'Atur Jam Manual',
+          rincian: 'Isi sendiri jam mulai & selesai',
+          terpilih: _manualMode,
+          onTap: _pilihManual,
+        ),
+        if (_manualMode) ...[
+          const SizedBox(height: 2),
+          _manualJamRow(),
+        ],
+      ],
+    );
+  }
+
+  void _pilihManual() {
+    setState(() {
+      _manualMode = true;
+      _opsiTerpilih = null;
+      _startTime = null;
+      _endTime = null;
+    });
+  }
+
+  Widget _manualJamRow() {
+    return Row(
+      children: [
+        Expanded(
+          child: OutlinedButton.icon(
+            onPressed: () => _pickTime(isStart: true),
+            icon: const Icon(Icons.access_time, size: 18),
+            label: Text(
+              _startTime == null
+                  ? "Jam Mulai"
+                  : "${_startTime!.hour.toString().padLeft(2, '0')}:${_startTime!.minute.toString().padLeft(2, '0')}",
+            ),
+            style: _formOutlinedStyle(minWidth: 0),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: OutlinedButton.icon(
+            onPressed: () => _pickTime(isStart: false),
+            icon: const Icon(Icons.access_time_filled, size: 18),
+            label: Text(
+              _endTime == null
+                  ? "Jam Selesai"
+                  : "${_endTime!.hour.toString().padLeft(2, '0')}:${_endTime!.minute.toString().padLeft(2, '0')}",
+            ),
+            style: _formOutlinedStyle(minWidth: 0),
+          ),
+        ),
+      ],
+    );
   }
 
   Future<void> _ajukanLembur(BuildContext context) async {
@@ -2577,12 +3010,12 @@ class _LemburKaryawanTabState extends State<LemburKaryawanTab> {
       int durationInMinutes = endDateTime.difference(startDateTime).inMinutes;
       double durationInHours = durationInMinutes / 60.0;
 
-      // Aturan: minimal lembur 60 menit (semua jabatan kecuali CS & Security)
+      // Aturan: minimal lembur 60 menit (semua jabatan kecuali Security)
       final String jabatanUser = (widget.userData['jabatan_name'] ?? '')
           .toString()
           .trim()
           .toLowerCase();
-      const List<String> jabatanTanpaAturan = ['security', 'cs'];
+      const List<String> jabatanTanpaAturan = ['security'];
       if (!jabatanTanpaAturan.contains(jabatanUser) && durationInMinutes < 60) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -2643,6 +3076,7 @@ class _LemburKaryawanTabState extends State<LemburKaryawanTab> {
         _selectedDate = null;
         _startTime = null;
         _endTime = null;
+        _resetOpsiLembur();
         _riwayatKey = UniqueKey();
       });
 
@@ -2717,36 +3151,7 @@ class _LemburKaryawanTabState extends State<LemburKaryawanTab> {
                         style: _formOutlinedStyle(),
                       ),
                       const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: () => _pickTime(isStart: true),
-                              icon: const Icon(Icons.access_time, size: 18),
-                              label: Text(
-                                _startTime == null
-                                    ? "Jam Mulai"
-                                    : "${_startTime!.hour.toString().padLeft(2, '0')}:${_startTime!.minute.toString().padLeft(2, '0')}",
-                              ),
-                              style: _formOutlinedStyle(minWidth: 0),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: () => _pickTime(isStart: false),
-                              icon: const Icon(Icons.access_time_filled,
-                                  size: 18),
-                              label: Text(
-                                _endTime == null
-                                    ? "Jam Selesai"
-                                    : "${_endTime!.hour.toString().padLeft(2, '0')}:${_endTime!.minute.toString().padLeft(2, '0')}",
-                              ),
-                              style: _formOutlinedStyle(minWidth: 0),
-                            ),
-                          ),
-                        ],
-                      ),
+                      _buildBagianJamLembur(),
                       const SizedBox(height: 14),
                       TextField(
                         controller: _reasonCtrl,
@@ -2891,7 +3296,7 @@ class _RiwayatLemburListState extends State<RiwayatLemburList> {
 
   // ===================== ATURAN LEMBUR =====================
   // Berlaku untuk semua jabatan kecuali CS & Security.
-  static const List<String> _jabatanTanpaAturanLembur = ['security', 'cs'];
+  static const List<String> _jabatanTanpaAturanLembur = ['security'];
   static const int _minLemburMenit = 60; // minimal lembur
   static const int _intervalIstirahatMenit = 240; // tiap 4 jam lembur
   static const int _potonganIstirahatMenit = 30; // dikurangi 30 menit istirahat
