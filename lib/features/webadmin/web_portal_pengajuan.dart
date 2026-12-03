@@ -229,7 +229,19 @@ class _MultiDatePickerDialogState extends State<_MultiDatePickerDialog> {
         _akhir = _norm(init.last);
       }
     }
-    final fokus = init.isNotEmpty ? init.first : widget.firstDate;
+    // Bulan awal popup = bulan berjalan (bukan bulan batas awal),
+    // kecuali batas awal/akhir berada di luar hari ini.
+    final hariIni = _norm(DateTime.now());
+    final DateTime fokus;
+    if (init.isNotEmpty) {
+      fokus = init.first;
+    } else if (hariIni.isBefore(_norm(widget.firstDate))) {
+      fokus = widget.firstDate;
+    } else if (hariIni.isAfter(_norm(widget.lastDate))) {
+      fokus = widget.lastDate;
+    } else {
+      fokus = hariIni;
+    }
     _bulan = DateTime(fokus.year, fokus.month);
   }
 

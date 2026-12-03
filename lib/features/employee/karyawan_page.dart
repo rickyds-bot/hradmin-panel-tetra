@@ -1467,7 +1467,19 @@ class _MultiDatePickerDialogState extends State<_MultiDatePickerDialog> {
         _akhir = _norm(init.last);
       }
     }
-    final fokus = init.isNotEmpty ? init.first : widget.firstDate;
+    // Bulan awal popup = bulan berjalan (bukan bulan batas awal),
+    // kecuali batas awal/akhir berada di luar hari ini.
+    final hariIni = _norm(DateTime.now());
+    final DateTime fokus;
+    if (init.isNotEmpty) {
+      fokus = init.first;
+    } else if (hariIni.isBefore(_norm(widget.firstDate))) {
+      fokus = widget.firstDate;
+    } else if (hariIni.isAfter(_norm(widget.lastDate))) {
+      fokus = widget.lastDate;
+    } else {
+      fokus = hariIni;
+    }
     _bulan = DateTime(fokus.year, fokus.month);
   }
 
@@ -3296,7 +3308,7 @@ class _RiwayatLemburListState extends State<RiwayatLemburList> {
 
   // ===================== ATURAN LEMBUR =====================
   // Berlaku untuk semua jabatan kecuali CS & Security.
-  static const List<String> _jabatanTanpaAturanLembur = ['security'];
+  static const List<String> _jabatanTanpaAturanLembur = ['security', 'cs'];
   static const int _minLemburMenit = 60; // minimal lembur
   static const int _intervalIstirahatMenit = 240; // tiap 4 jam lembur
   static const int _potonganIstirahatMenit = 30; // dikurangi 30 menit istirahat
