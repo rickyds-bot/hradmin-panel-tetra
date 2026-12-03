@@ -1387,7 +1387,7 @@ class _WebLemburFormState extends State<_WebLemburForm> {
                 const SizedBox(width: 10),
                 const Expanded(
                   child: Text(
-                    'Tidak ada jam lembur otomatis pada tanggal ini. Lembur sore/malam: check-out setelah 18:00. Lembur pagi (Driver, OB): check-in sebelum 08:00. Gunakan pilihan manual di bawah.',
+                    'Tidak ada jam lembur otomatis pada tanggal ini. Gunakan pilihan manual di bawah.',
                     style: TextStyle(fontSize: 11.5, height: 1.4),
                   ),
                 ),
