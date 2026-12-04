@@ -567,6 +567,7 @@ class _WebKaryawanPageState extends State<WebKaryawanPage> {
                                       tooltip:
                                           'Cara verifikasi absen: wajah, foto + GPS, atau GPS saja',
                                     ),
+                                    const DataColumn(label: Text('Saldo Cuti')),
                                     DataColumn(
                                       label: const Text('Jabatan'),
                                       onSort: (colIndex, ascending) => _sort(
@@ -588,7 +589,6 @@ class _WebKaryawanPageState extends State<WebKaryawanPage> {
                                           colIndex,
                                           ascending),
                                     ),
-                                    const DataColumn(label: Text('Saldo Cuti')),
                                     const DataColumn(
                                         label: Text('Status Akun')),
                                     const DataColumn(label: Text('Action')),
@@ -689,6 +689,29 @@ class _WebKaryawanPageState extends State<WebKaryawanPage> {
                                               ),
                                             ),
                                           ),
+                                          DataCell(
+                                            ElevatedButton.icon(
+                                              onPressed: () =>
+                                                  _showLeaveBalanceDialog(item),
+                                              icon: const Icon(
+                                                  Icons.account_balance_wallet,
+                                                  size: 14),
+                                              label: Text('Edit Saldo',
+                                                  style: GoogleFonts
+                                                      .plusJakartaSans(
+                                                          fontSize: 11)),
+                                              style: ElevatedButton.styleFrom(
+                                                backgroundColor: Colors.orange,
+                                                foregroundColor: Colors.white,
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                        horizontal: 8,
+                                                        vertical: 4),
+                                                minimumSize: const Size(0, 30),
+                                                elevation: 0,
+                                              ),
+                                            ),
+                                          ),
                                           DataCell(Text(
                                               item['jabatan_name'] ?? '-')),
                                           DataCell(Text(_formatDateIndo(
@@ -712,29 +735,6 @@ class _WebKaryawanPageState extends State<WebKaryawanPage> {
                                                   color: Colors.blue[800],
                                                   fontWeight: FontWeight.bold,
                                                 ),
-                                              ),
-                                            ),
-                                          ),
-                                          DataCell(
-                                            ElevatedButton.icon(
-                                              onPressed: () =>
-                                                  _showLeaveBalanceDialog(item),
-                                              icon: const Icon(
-                                                  Icons.account_balance_wallet,
-                                                  size: 14),
-                                              label: Text('Edit Saldo',
-                                                  style: GoogleFonts
-                                                      .plusJakartaSans(
-                                                          fontSize: 11)),
-                                              style: ElevatedButton.styleFrom(
-                                                backgroundColor: Colors.orange,
-                                                foregroundColor: Colors.white,
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                        horizontal: 8,
-                                                        vertical: 4),
-                                                minimumSize: const Size(0, 30),
-                                                elevation: 0,
                                               ),
                                             ),
                                           ),
