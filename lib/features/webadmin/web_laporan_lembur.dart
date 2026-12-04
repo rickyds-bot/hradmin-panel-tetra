@@ -716,67 +716,219 @@ class _LaporanLemburPageState extends State<LaporanLemburPage> {
     String sheetName = 'Laporan Lembur';
     excel.rename(excel.getDefaultSheet() ?? 'Sheet1', sheetName);
     var sheet = excel[sheetName];
+    excel.setDefaultSheet(sheetName);
 
-    sheet.appendRow([
-      excel_lib.TextCellValue('No'),
-      excel_lib.TextCellValue('Hari'),
-      excel_lib.TextCellValue('Tanggal'),
-      excel_lib.TextCellValue('Nama Karyawan'),
-      excel_lib.TextCellValue('Pekerjaan Lembur'),
-      excel_lib.TextCellValue('Check-in'),
-      excel_lib.TextCellValue('Check-out'),
-      excel_lib.TextCellValue('Jam Mulai'),
-      excel_lib.TextCellValue('Jam Selesai'),
-      excel_lib.TextCellValue('Total Jam'),
-      excel_lib.TextCellValue('Approved By'),
-    ]);
+    final String subHeaderTitle = _selectedEmployee['id'] == 'all'
+        ? 'Semua Karyawan'
+        : 'Karyawan: ${_selectedEmployee['full_name']}';
+    final String periodeText =
+        'Periode: ${DateFormat('dd MMM yyyy').format(_startDate)} s/d ${DateFormat('dd MMM yyyy').format(_endDate)}';
 
+    // Semua sel ditulis dengan nomor baris eksplisit (bukan appendRow) supaya
+    // baris kosong pemisah benar-benar muncul dan posisi style/merge akurat.
+    int currentRow = 0;
+
+    excel_lib.CellIndex idx(int col, int row) =>
+        excel_lib.CellIndex.indexByColumnRow(columnIndex: col, rowIndex: row);
+
+    void putCell(int col, int row, excel_lib.CellValue value,
+        excel_lib.CellStyle style) {
+      sheet.updateCell(idx(col, row), value, cellStyle: style);
+    }
+
+    void putText(int col, int row, String text, excel_lib.CellStyle style) {
+      putCell(col, row, excel_lib.TextCellValue(text), style);
+    }
+
+    void styleCell(int col, int row, excel_lib.CellStyle style) {
+      sheet.cell(idx(col, row)).cellStyle = style;
+    }
+
+    void mergeCells(int c1, int r1, int c2, int r2) {
+      sheet.merge(idx(c1, r1), idx(c2, r2));
+    }
+
+    // ---------- Border & Style (mengikuti tampilan PDF: header biru) ----------
+    final border = excel_lib.Border(
+      borderStyle: excel_lib.BorderStyle.Thin,
+      borderColorHex: excel_lib.ExcelColor.fromHexString('#BDBDBD'),
+    );
+
+    excel_lib.CellStyle buildStyle({
+      bool bold = false,
+      bool italic = false,
+      double size = 10,
+      String fontHex = '#212121',
+      String? bgHex,
+      excel_lib.HorizontalAlign align = excel_lib.HorizontalAlign.Left,
+      bool wrap = false,
+      bool bordered = true,
+    }) {
+      return excel_lib.CellStyle(
+        bold: bold,
+        italic: italic,
+        fontSize: size.round(),
+        fontColorHex: excel_lib.ExcelColor.fromHexString(fontHex),
+        backgroundColorHex:
+            excel_lib.ExcelColor.fromHexString(bgHex ?? '#FFFFFF'),
+        horizontalAlign: align,
+        verticalAlign: excel_lib.VerticalAlign.Center,
+        textWrapping: wrap ? excel_lib.TextWrapping.WrapText : null,
+        topBorder: bordered ? border : excel_lib.Border(),
+        bottomBorder: bordered ? border : excel_lib.Border(),
+        leftBorder: bordered ? border : excel_lib.Border(),
+        rightBorder: bordered ? border : excel_lib.Border(),
+      );
+    }
+
+    final titleStyle =
+        buildStyle(bold: true, size: 14, fontHex: '#0D47A1', bordered: false);
+    final subTitleStyle = buildStyle(bold: true, size: 11, bordered: false);
+    final periodeStyle = buildStyle(size: 10, bordered: false);
+    final headerStyle = buildStyle(
+      bold: true,
+      fontHex: '#FFFFFF',
+      bgHex: '#1565C0',
+      align: excel_lib.HorizontalAlign.Center,
+      wrap: true,
+    );
+
+    final List<String> headers = [
+      'No',
+      'Hari',
+      'Tanggal',
+      'Nama Karyawan',
+      'Pekerjaan Lembur',
+      'Check-in',
+      'Check-out',
+      'Jam Mulai',
+      'Jam Selesai',
+      'Total Jam',
+      'Approved By',
+    ];
+    final int lastCol = headers.length - 1;
+
+    // Lebar kolom disesuaikan isi, jadi tidak perlu diperlebar manual
+    const List<double> colWidths = [
+      6, // No
+      11, // Hari
+      13, // Tanggal
+      26, // Nama Karyawan
+      42, // Pekerjaan Lembur
+      10, // Check-in
+      10, // Check-out
+      11, // Jam Mulai
+      12, // Jam Selesai
+      18, // Total Jam
+      24, // Approved By
+    ];
+    for (int c = 0; c < colWidths.length; c++) {
+      sheet.setColumnWidth(c, colWidths[c]);
+    }
+
+    // ---- Judul ----
+    mergeCells(0, currentRow, lastCol, currentRow);
+    putText(0, currentRow, 'Laporan Pekerjaan Lembur', titleStyle);
+    sheet.setRowHeight(currentRow, 24);
+    currentRow++;
+
+    mergeCells(0, currentRow, lastCol, currentRow);
+    putText(0, currentRow, subHeaderTitle, subTitleStyle);
+    currentRow++;
+
+    mergeCells(0, currentRow, lastCol, currentRow);
+    putText(0, currentRow, periodeText, periodeStyle);
+    currentRow++;
+
+    currentRow++; // 1 baris kosong sebelum tabel
+
+    // ---- Header tabel ----
+    for (int c = 0; c < headers.length; c++) {
+      putText(c, currentRow, headers[c], headerStyle);
+    }
+    sheet.setRowHeight(currentRow, 24);
+    currentRow++;
+
+    // ---- Data ----
+    const List<int> centerCols = [0, 1, 2, 5, 6, 7, 8, 9];
     int no = 1;
     for (var item in _laporanList) {
       final emp = item['employees'] ?? {};
       final approver =
           item['approver'] is Map ? item['approver']['full_name'] ?? '-' : '-';
 
-      sheet.appendRow([
-        excel_lib.IntCellValue(no++),
-        excel_lib.TextCellValue(_getDayName(item['start_time'])),
-        excel_lib.TextCellValue(_formatDate(item['start_time'])),
-        excel_lib.TextCellValue(emp['full_name'] ?? '-'),
-        excel_lib.TextCellValue(item['reason'] ?? '-'),
-        excel_lib.TextCellValue(item['check_in']?.toString() ?? '-'),
-        excel_lib.TextCellValue(item['check_out']?.toString() ?? '-'),
-        excel_lib.TextCellValue(_formatTime(item['start_time'])),
-        excel_lib.TextCellValue(_formatTime(item['end_time'])),
-        excel_lib.TextCellValue(_formatDuration(item['duration_minutes'])),
-        excel_lib.TextCellValue(approver),
-      ]);
+      final List<String> values = [
+        '${no}',
+        _getDayName(item['start_time']),
+        _formatDate(item['start_time']),
+        '${emp['full_name'] ?? '-'}',
+        '${item['reason'] ?? '-'}',
+        item['check_in']?.toString() ?? '-',
+        item['check_out']?.toString() ?? '-',
+        _formatTime(item['start_time']),
+        _formatTime(item['end_time']),
+        _formatDuration(item['duration_minutes']),
+        '$approver',
+      ];
+
+      final String rowBg = no.isEven ? '#F4F7FA' : '#FFFFFF';
+      for (int c = 0; c < values.length; c++) {
+        final style = buildStyle(
+          bold: c == 3,
+          bgHex: rowBg,
+          align: centerCols.contains(c)
+              ? excel_lib.HorizontalAlign.Center
+              : excel_lib.HorizontalAlign.Left,
+          // Nama & pekerjaan boleh turun baris agar tidak terpotong
+          wrap: c == 3 || c == 4,
+        );
+        if (c == 0) {
+          putCell(c, currentRow, excel_lib.IntCellValue(no), style);
+        } else {
+          putText(c, currentRow, values[c], style);
+        }
+      }
+      no++;
+      currentRow++;
     }
 
+    // ---- Total ----
     final totals = _calculateTotalMinutes();
 
-    List<excel_lib.CellValue?> totalRow = List.filled(11, null);
-    totalRow[8] = excel_lib.TextCellValue('Total Jam Lembur:');
-    totalRow[9] = excel_lib.TextCellValue(_formatDuration(totals['weekday']));
-    sheet.appendRow(totalRow);
+    final totalLabelStyle = buildStyle(
+        bold: true, bgHex: '#EEEEEE', align: excel_lib.HorizontalAlign.Right);
+    final totalValueStyle = buildStyle(
+        bold: true, bgHex: '#EEEEEE', align: excel_lib.HorizontalAlign.Center);
 
-    List<excel_lib.CellValue?> totalWeekendRow = List.filled(11, null);
-    totalWeekendRow[8] =
-        excel_lib.TextCellValue('Total Jam Lembur (Hari Libur):');
-    totalWeekendRow[9] =
-        excel_lib.TextCellValue(_formatDuration(totals['weekend']));
-    sheet.appendRow(totalWeekendRow);
+    void addTotalRow(String label, String value) {
+      // label di kolom Check-in s/d Jam Selesai, nilai di kolom Total Jam
+      mergeCells(5, currentRow, 8, currentRow);
+      putText(5, currentRow, label, totalLabelStyle);
+      for (int c = 6; c <= 8; c++) {
+        styleCell(c, currentRow, totalLabelStyle);
+      }
+      putText(9, currentRow, value, totalValueStyle);
+      currentRow++;
+    }
 
+    currentRow++; // 1 baris kosong sebelum total
+    addTotalRow('Total Jam Lembur:', _formatDuration(totals['weekday']));
+    addTotalRow(
+        'Total Jam Lembur (Hari Libur):', _formatDuration(totals['weekend']));
+
+    // ---- Catatan ----
     final catatan = _catatanLines(_buildSummary());
     if (catatan.isNotEmpty) {
-      // appendRow dengan semua sel null tidak menambah baris, jadi pakai sel kosong
-      sheet.appendRow([excel_lib.TextCellValue('')]);
-      List<excel_lib.CellValue?> catatanHeader = List.filled(11, null);
-      catatanHeader[8] = excel_lib.TextCellValue('Catatan:');
-      sheet.appendRow(catatanHeader);
+      currentRow++; // 1 baris kosong sebelum catatan
+      mergeCells(0, currentRow, lastCol, currentRow);
+      putText(
+          0, currentRow, 'Catatan:', buildStyle(bold: true, bordered: false));
+      currentRow++;
       for (final line in catatan) {
-        List<excel_lib.CellValue?> noteRow = List.filled(11, null);
-        noteRow[8] = excel_lib.TextCellValue(line);
-        sheet.appendRow(noteRow);
+        mergeCells(0, currentRow, lastCol, currentRow);
+        putText(0, currentRow, line,
+            buildStyle(italic: true, size: 9, bordered: false));
+        currentRow++;
       }
     }
 
