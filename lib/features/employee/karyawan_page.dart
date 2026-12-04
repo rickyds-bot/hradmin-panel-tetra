@@ -4042,6 +4042,8 @@ class ManagerApprovalTab extends StatefulWidget {
 }
 
 class _ManagerApprovalTabState extends State<ManagerApprovalTab> {
+  int _tabAktif = 0; // 0 = Approval Cuti, 1 = Approval Lembur
+
   String _formatTanggalCantik(String? tgl) {
     if (tgl == null || tgl == '-' || tgl == 'null') return '-';
     try {
@@ -4600,43 +4602,67 @@ class _ManagerApprovalTabState extends State<ManagerApprovalTab> {
             ),
           ),
         ),
-        DefaultTabController(
-          length: 2,
-          child: Column(
-            children: [
-              const SizedBox(height: 12),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withOpacity(0.15),
-                        blurRadius: 10,
-                        offset: const Offset(0, 4),
+        Column(
+          children: [
+            // --- HEADER PILIHAN (senada dengan form Pengajuan Cuti/Izin & Lembur) ---
+            Padding(
+              padding: const EdgeInsets.all(16.0),
+              child: Card(
+                color: Colors.white,
+                surfaceTintColor: Colors.transparent,
+                elevation: 3,
+                shadowColor: Colors.black.withOpacity(0.15),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  side: BorderSide(color: Colors.grey.shade200),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(16.0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _formTitle("Daftar Persetujuan", Icons.fact_check),
+                      const SizedBox(height: 14),
+                      SizedBox(
+                        width: double.infinity,
+                        child: SegmentedButton<int>(
+                          showSelectedIcon: false,
+                          style: ButtonStyle(
+                            textStyle: WidgetStateProperty.all(
+                                const TextStyle(fontSize: 13)),
+                          ),
+                          segments: const [
+                            ButtonSegment(
+                              value: 0,
+                              icon: Icon(Icons.calendar_month, size: 18),
+                              label: Text('Approval Cuti'),
+                            ),
+                            ButtonSegment(
+                              value: 1,
+                              icon: Icon(Icons.more_time, size: 18),
+                              label: Text('Approval Lembur'),
+                            ),
+                          ],
+                          selected: {_tabAktif},
+                          onSelectionChanged: (v) =>
+                              setState(() => _tabAktif = v.first),
+                        ),
                       ),
-                    ],
-                  ),
-                  child: const TabBar(
-                    labelColor: Colors.blue,
-                    unselectedLabelColor: Colors.grey,
-                    indicatorColor: Colors.blue,
-                    tabs: [
-                      Tab(text: "Approval Cuti"),
-                      Tab(text: "Approval Lembur"),
                     ],
                   ),
                 ),
               ),
-              Expanded(
-                  child: TabBarView(children: [
-                _buildDaftarPersetujuanCuti(),
-                _buildDaftarPersetujuanLembur()
-              ])),
-            ],
-          ),
+            ),
+            Expanded(
+              child: IndexedStack(
+                index: _tabAktif,
+                children: [
+                  _buildDaftarPersetujuanCuti(),
+                  _buildDaftarPersetujuanLembur(),
+                ],
+              ),
+            ),
+          ],
         ),
       ],
     );
@@ -4862,8 +4888,8 @@ class _ProfilKaryawanTabState extends State<ProfilKaryawanTab> {
     final ImagePicker picker = ImagePicker();
     final XFile? image = await picker.pickImage(
       source: ImageSource.gallery,
-      maxWidth: 1024,
-      maxHeight: 1024,
+      maxWidth: 512,
+      maxHeight: 512,
     );
 
     if (image == null) return;

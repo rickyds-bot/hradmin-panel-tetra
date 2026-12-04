@@ -202,7 +202,7 @@ class _WebDashboardPageState extends State<WebDashboardPage> {
                       _buildNavItem(
                         5,
                         Icons.location_on_outlined,
-                        'Pengaturan Lokasi',
+                        'Lokasi',
                       ),
                       _buildNavItem(
                         6,
@@ -212,7 +212,7 @@ class _WebDashboardPageState extends State<WebDashboardPage> {
                       _buildNavItem(
                         11,
                         Icons.meeting_room_outlined,
-                        'Rg Meeting & Kendaraan',
+                        'Booking',
                       ),
                       Padding(
                         padding: const EdgeInsets.symmetric(
