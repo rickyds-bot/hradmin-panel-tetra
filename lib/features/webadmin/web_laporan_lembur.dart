@@ -222,6 +222,7 @@ class _LaporanLemburPageState extends State<LaporanLemburPage> {
 
       await _loadHolidays();
       final lateMap = await _loadLateMinutes(processedList);
+      await _attachCheckInOut(processedList);
 
       setState(() {
         _laporanList = processedList;
@@ -437,6 +438,98 @@ class _LaporanLemburPageState extends State<LaporanLemburPage> {
     }
   }
 
+  // Isi item['check_in'] & item['check_out'] (format HH:mm) dari tabel
+  // attendance berdasarkan karyawan + tanggal mulai lembur.
+  // - Check-in  : check-in paling awal pada tanggal lembur.
+  // - Check-out : check-out terakhir pada tanggal lembur. Jika tidak ada dan
+  //   lembur berakhir di hari berikutnya, dipakai check-out pagi (sebelum
+  //   jam 12:00) di hari berikutnya.
+  Future<void> _attachCheckInOut(List<dynamic> items) async {
+    for (var item in items) {
+      (item as Map<String, dynamic>)['check_in'] = '-';
+      item['check_out'] = '-';
+    }
+    if (items.isEmpty) return;
+
+    try {
+      final from = DateTime(_startDate.year, _startDate.month, _startDate.day);
+      // Sampai H+1 jam 12:00 supaya check-out pagi (lembur lewat tengah malam) terbawa
+      final to =
+          DateTime(_endDate.year, _endDate.month, _endDate.day + 1, 12, 0, 0);
+      final rows = await _fetchAttendancePages(from, to,
+          employeeId: _selectedEmployee['id'] == 'all'
+              ? null
+              : _selectedEmployee['id']);
+
+      final Map<String, DateTime> firstIn = {}; // 'empId|yyyy-MM-dd' -> jam
+      final Map<String, List<DateTime>> outs = {}; // 'empId|yyyy-MM-dd' -> jam
+
+      for (var r in rows) {
+        final empId = r['employee_id']?.toString();
+        if (empId == null) continue;
+        final kind = _punchKind(r);
+        if (kind == null) continue;
+        final dt =
+            DateTime.tryParse(r['created_at']?.toString() ?? '')?.toLocal();
+        if (dt == null) continue;
+        final key = '$empId|${DateFormat('yyyy-MM-dd').format(dt)}';
+        if (kind == 'in') {
+          final existing = firstIn[key];
+          if (existing == null || dt.isBefore(existing)) firstIn[key] = dt;
+        } else {
+          outs.putIfAbsent(key, () => []).add(dt);
+        }
+      }
+
+      String hm(DateTime d) => DateFormat('HH:mm').format(d);
+
+      for (var item in items) {
+        final map = item as Map<String, dynamic>;
+        final empId = map['employee_id']?.toString();
+        final start = _parseLocalDateTime(map['start_time']?.toString());
+        if (empId == null || start == null) continue;
+
+        final dayKey = '$empId|${DateFormat('yyyy-MM-dd').format(start)}';
+
+        final inDt = firstIn[dayKey];
+        if (inDt != null) map['check_in'] = hm(inDt);
+
+        DateTime? outDt;
+        final sameDayOuts = outs[dayKey];
+        if (sameDayOuts != null && sameDayOuts.isNotEmpty) {
+          outDt = sameDayOuts.reduce((a, b) => a.isAfter(b) ? a : b);
+        } else {
+          // Lembur lewat tengah malam: cari check-out pagi hari berikutnya
+          final end = _parseLocalDateTime(map['end_time']?.toString());
+          final nextDay = DateTime(start.year, start.month, start.day + 1);
+          final bool endsNextDay = end != null &&
+              (end.isBefore(start) ||
+                  DateTime(end.year, end.month, end.day)
+                      .isAfter(DateTime(start.year, start.month, start.day)));
+          if (endsNextDay) {
+            final nextOuts =
+                outs['$empId|${DateFormat('yyyy-MM-dd').format(nextDay)}'];
+            if (nextOuts != null) {
+              final morning = nextOuts.where((d) => d.hour < 12).toList()
+                ..sort();
+              if (morning.isNotEmpty) outDt = morning.first;
+            }
+          }
+        }
+        if (outDt != null) map['check_out'] = hm(outDt);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              content: Text('Gagal memuat jam check-in/check-out: $e',
+                  style: GoogleFonts.plusJakartaSans(fontSize: 12)),
+              backgroundColor: Colors.orange),
+        );
+      }
+    }
+  }
+
   // Terapkan aturan lembur ke satu pengajuan
   _ItemCalc _calcItem(dynamic item) {
     final int minutes =
@@ -489,16 +582,6 @@ class _LaporanLemburPageState extends State<LaporanLemburPage> {
       }
     }
     return c;
-  }
-
-  // Isi kolom Notes: catatan HR/admin + catatan otomatis perhitungan lembur
-  String _notesText(dynamic item) {
-    final parts = <String>[];
-    final hr = (item['notes'] ?? '').toString().trim();
-    if (hr.isNotEmpty && hr != 'null') parts.add(hr);
-    final auto = _calcItem(item).note;
-    if (auto != null) parts.add(auto);
-    return parts.isEmpty ? '-' : parts.join(' | ');
   }
 
   // Terapkan aturan lembur ke seluruh data laporan
@@ -640,12 +723,12 @@ class _LaporanLemburPageState extends State<LaporanLemburPage> {
       excel_lib.TextCellValue('Tanggal'),
       excel_lib.TextCellValue('Nama Karyawan'),
       excel_lib.TextCellValue('Pekerjaan Lembur'),
+      excel_lib.TextCellValue('Check-in'),
+      excel_lib.TextCellValue('Check-out'),
       excel_lib.TextCellValue('Jam Mulai'),
       excel_lib.TextCellValue('Jam Selesai'),
       excel_lib.TextCellValue('Total Jam'),
-      excel_lib.TextCellValue('Status'),
       excel_lib.TextCellValue('Approved By'),
-      excel_lib.TextCellValue('Notes'),
     ]);
 
     int no = 1;
@@ -660,38 +743,39 @@ class _LaporanLemburPageState extends State<LaporanLemburPage> {
         excel_lib.TextCellValue(_formatDate(item['start_time'])),
         excel_lib.TextCellValue(emp['full_name'] ?? '-'),
         excel_lib.TextCellValue(item['reason'] ?? '-'),
+        excel_lib.TextCellValue(item['check_in']?.toString() ?? '-'),
+        excel_lib.TextCellValue(item['check_out']?.toString() ?? '-'),
         excel_lib.TextCellValue(_formatTime(item['start_time'])),
         excel_lib.TextCellValue(_formatTime(item['end_time'])),
         excel_lib.TextCellValue(_formatDuration(item['duration_minutes'])),
-        excel_lib.TextCellValue(item['status'] ?? 'Pending'),
         excel_lib.TextCellValue(approver),
-        excel_lib.TextCellValue(_notesText(item)),
       ]);
     }
 
     final totals = _calculateTotalMinutes();
 
     List<excel_lib.CellValue?> totalRow = List.filled(11, null);
-    totalRow[6] = excel_lib.TextCellValue('Total Jam Lembur:');
-    totalRow[7] = excel_lib.TextCellValue(_formatDuration(totals['weekday']));
+    totalRow[8] = excel_lib.TextCellValue('Total Jam Lembur:');
+    totalRow[9] = excel_lib.TextCellValue(_formatDuration(totals['weekday']));
     sheet.appendRow(totalRow);
 
     List<excel_lib.CellValue?> totalWeekendRow = List.filled(11, null);
-    totalWeekendRow[6] =
+    totalWeekendRow[8] =
         excel_lib.TextCellValue('Total Jam Lembur (Hari Libur):');
-    totalWeekendRow[7] =
+    totalWeekendRow[9] =
         excel_lib.TextCellValue(_formatDuration(totals['weekend']));
     sheet.appendRow(totalWeekendRow);
 
     final catatan = _catatanLines(_buildSummary());
     if (catatan.isNotEmpty) {
-      sheet.appendRow(List<excel_lib.CellValue?>.filled(11, null));
+      // appendRow dengan semua sel null tidak menambah baris, jadi pakai sel kosong
+      sheet.appendRow([excel_lib.TextCellValue('')]);
       List<excel_lib.CellValue?> catatanHeader = List.filled(11, null);
-      catatanHeader[6] = excel_lib.TextCellValue('Catatan:');
+      catatanHeader[8] = excel_lib.TextCellValue('Catatan:');
       sheet.appendRow(catatanHeader);
       for (final line in catatan) {
         List<excel_lib.CellValue?> noteRow = List.filled(11, null);
-        noteRow[6] = excel_lib.TextCellValue(line);
+        noteRow[8] = excel_lib.TextCellValue(line);
         sheet.appendRow(noteRow);
       }
     }
@@ -706,7 +790,7 @@ class _LaporanLemburPageState extends State<LaporanLemburPage> {
     String fileName =
         'laporan_lembur_${empName}_${dateStartStr}_sd_${dateEndStr}.xlsx';
 
-    final List<int>? rawBytes = excel.save();
+    final List<int>? rawBytes = excel.encode();
     final Uint8List? fileBytes =
         rawBytes != null ? Uint8List.fromList(rawBytes) : null;
 
@@ -773,12 +857,12 @@ class _LaporanLemburPageState extends State<LaporanLemburPage> {
                 'Tanggal',
                 'Nama Karyawan',
                 'Pekerjaan Lembur',
+                'Check-in',
+                'Check-out',
                 'Jam Mulai',
                 'Jam Selesai',
                 'Total Jam',
-                'Status',
                 'Approved By',
-                'Notes'
               ],
               data: List<List<String>>.generate(_laporanList.length, (index) {
                 final item = _laporanList[index];
@@ -793,12 +877,12 @@ class _LaporanLemburPageState extends State<LaporanLemburPage> {
                   _formatDate(item['start_time']),
                   emp['full_name'] ?? '-',
                   item['reason'] ?? '-',
+                  item['check_in']?.toString() ?? '-',
+                  item['check_out']?.toString() ?? '-',
                   _formatTime(item['start_time']),
                   _formatTime(item['end_time']),
                   _formatDuration(item['duration_minutes']),
-                  item['status'] ?? 'Pending',
                   approver,
-                  _notesText(item),
                 ];
               }),
               headerStyle: pw.TextStyle(
@@ -814,13 +898,13 @@ class _LaporanLemburPageState extends State<LaporanLemburPage> {
                 1: const pw.FixedColumnWidth(45),
                 2: const pw.FixedColumnWidth(60),
                 3: const pw.FlexColumnWidth(1.2),
-                4: const pw.FlexColumnWidth(1.5),
-                5: const pw.FixedColumnWidth(50),
-                6: const pw.FixedColumnWidth(50),
-                7: const pw.FixedColumnWidth(60),
-                8: const pw.FixedColumnWidth(55),
-                9: const pw.FlexColumnWidth(1),
-                10: const pw.FlexColumnWidth(1.2),
+                4: const pw.FlexColumnWidth(1.6),
+                5: const pw.FixedColumnWidth(45),
+                6: const pw.FixedColumnWidth(48),
+                7: const pw.FixedColumnWidth(45),
+                8: const pw.FixedColumnWidth(48),
+                9: const pw.FixedColumnWidth(60),
+                10: const pw.FlexColumnWidth(1),
               },
             ),
             pw.SizedBox(height: 11),
@@ -1128,14 +1212,14 @@ class _LaporanLemburPageState extends State<LaporanLemburPage> {
                                               label: Text('Nama Karyawan')),
                                           DataColumn(
                                               label: Text('Pekerjaan Lembur')),
+                                          DataColumn(label: Text('Check-in')),
+                                          DataColumn(label: Text('Check-out')),
                                           DataColumn(label: Text('Jam Mulai')),
                                           DataColumn(
                                               label: Text('Jam Selesai')),
                                           DataColumn(label: Text('Total Jam')),
-                                          DataColumn(label: Text('Status')),
                                           DataColumn(
                                               label: Text('Approved By')),
-                                          DataColumn(label: Text('Notes')),
                                         ],
                                         rows: List<DataRow>.generate(
                                             _laporanList.length, (index) {
@@ -1156,19 +1240,6 @@ class _LaporanLemburPageState extends State<LaporanLemburPage> {
                                                       '-')
                                                   : '-';
 
-                                          final status = item['status']
-                                                  ?.toString()
-                                                  .toLowerCase() ??
-                                              'pending';
-                                          Color badgeColor = Colors.orange;
-                                          if (status == 'approved' ||
-                                              status == 'disetujui') {
-                                            badgeColor = Colors.green;
-                                          } else if (status == 'rejected' ||
-                                              status == 'ditolak') {
-                                            badgeColor = Colors.red;
-                                          }
-
                                           return DataRow(
                                             cells: [
                                               DataCell(Text('${index + 1}')),
@@ -1181,50 +1252,20 @@ class _LaporanLemburPageState extends State<LaporanLemburPage> {
                                                           FontWeight.bold))),
                                               DataCell(
                                                   Text(item['reason'] ?? '-')),
+                                              DataCell(Text(item['check_in']
+                                                      ?.toString() ??
+                                                  '-')),
+                                              DataCell(Text(item['check_out']
+                                                      ?.toString() ??
+                                                  '-')),
                                               DataCell(Text(startTimeStr)),
                                               DataCell(Text(endTimeStr)),
                                               DataCell(Text(_formatDuration(
                                                   item['duration_minutes']))),
-                                              DataCell(
-                                                Container(
-                                                  padding: const EdgeInsets
-                                                      .symmetric(
-                                                      horizontal: 8,
-                                                      vertical: 4),
-                                                  decoration: BoxDecoration(
-                                                      color: badgeColor
-                                                          .withOpacity(0.1),
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                              6)),
-                                                  child: Text(
-                                                      item['status'] ??
-                                                          'Pending',
-                                                      style: GoogleFonts
-                                                          .plusJakartaSans(
-                                                              fontSize: 11,
-                                                              color: badgeColor,
-                                                              fontWeight:
-                                                                  FontWeight
-                                                                      .bold)),
-                                                ),
-                                              ),
                                               DataCell(Text(approverName,
                                                   style: const TextStyle(
                                                       fontWeight:
                                                           FontWeight.w500))),
-                                              DataCell(SizedBox(
-                                                width: 260,
-                                                child: Tooltip(
-                                                  message: _notesText(item),
-                                                  child: Text(
-                                                    _notesText(item),
-                                                    maxLines: 2,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                  ),
-                                                ),
-                                              )),
                                             ],
                                           );
                                         }),
