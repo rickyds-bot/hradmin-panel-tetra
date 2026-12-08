@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'sticky_header_table.dart';
+import 'admin_access.dart';
 import 'package:flutter/gestures.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -354,6 +355,7 @@ class _WebCutiPageState extends State<WebCutiPage> {
   }
 
   Future<void> _deleteCuti(Map<String, dynamic> item) async {
+    if (AdminAccess.denyIfViewOnly(context)) return;
     final empName = item['employees']?['full_name'] ?? 'Karyawan';
     final confirm = await showDialog<bool>(
       context: context,
@@ -618,6 +620,7 @@ class _WebCutiPageState extends State<WebCutiPage> {
     String oldStatus = 'pending',
     List<dynamic>? leaveDates,
   }) async {
+    if (AdminAccess.denyIfViewOnly(context)) return;
     try {
       final currentUser = Supabase.instance.client.auth.currentUser;
       if (currentUser == null) throw 'Sesi admin tidak ditemukan';
@@ -1144,6 +1147,12 @@ class _WebCutiPageState extends State<WebCutiPage> {
                                                                   Colors.green,
                                                               foregroundColor:
                                                                   Colors.white,
+                                                              disabledBackgroundColor:
+                                                                  Colors.grey
+                                                                      .shade300,
+                                                              disabledForegroundColor:
+                                                                  Colors.grey
+                                                                      .shade600,
                                                               minimumSize:
                                                                   const Size(
                                                                 60,
@@ -1163,23 +1172,29 @@ class _WebCutiPageState extends State<WebCutiPage> {
                                                                 ),
                                                               ),
                                                             ),
-                                                            onPressed: () =>
-                                                                _updateStatusCutiAdmin(
-                                                              item['id'],
-                                                              'approved',
-                                                              item[
-                                                                  'employee_id'],
-                                                              item['user_id'],
-                                                              item[
-                                                                  'start_date'],
-                                                              item['end_date'],
-                                                              leaveType: item[
-                                                                      'leave_type']
-                                                                  ?.toString(),
-                                                              leaveDates: item[
-                                                                      'leave_dates']
-                                                                  as List?,
-                                                            ),
+                                                            onPressed: !AdminAccess
+                                                                    .canEdit
+                                                                ? null
+                                                                : () =>
+                                                                    _updateStatusCutiAdmin(
+                                                                      item[
+                                                                          'id'],
+                                                                      'approved',
+                                                                      item[
+                                                                          'employee_id'],
+                                                                      item[
+                                                                          'user_id'],
+                                                                      item[
+                                                                          'start_date'],
+                                                                      item[
+                                                                          'end_date'],
+                                                                      leaveType:
+                                                                          item['leave_type']
+                                                                              ?.toString(),
+                                                                      leaveDates:
+                                                                          item['leave_dates']
+                                                                              as List?,
+                                                                    ),
                                                             child: const Text(
                                                               'Setujui',
                                                               style: TextStyle(
@@ -1195,10 +1210,15 @@ class _WebCutiPageState extends State<WebCutiPage> {
                                                                     .styleFrom(
                                                               foregroundColor:
                                                                   Colors.red,
-                                                              side:
-                                                                  const BorderSide(
-                                                                color:
-                                                                    Colors.red,
+                                                              disabledForegroundColor:
+                                                                  Colors.grey,
+                                                              side: BorderSide(
+                                                                color: AdminAccess
+                                                                        .canEdit
+                                                                    ? Colors.red
+                                                                    : Colors
+                                                                        .grey
+                                                                        .shade400,
                                                               ),
                                                               minimumSize:
                                                                   const Size(
@@ -1219,23 +1239,29 @@ class _WebCutiPageState extends State<WebCutiPage> {
                                                                 ),
                                                               ),
                                                             ),
-                                                            onPressed: () =>
-                                                                _updateStatusCutiAdmin(
-                                                              item['id'],
-                                                              'rejected',
-                                                              item[
-                                                                  'employee_id'],
-                                                              item['user_id'],
-                                                              item[
-                                                                  'start_date'],
-                                                              item['end_date'],
-                                                              leaveType: item[
-                                                                      'leave_type']
-                                                                  ?.toString(),
-                                                              leaveDates: item[
-                                                                      'leave_dates']
-                                                                  as List?,
-                                                            ),
+                                                            onPressed: !AdminAccess
+                                                                    .canEdit
+                                                                ? null
+                                                                : () =>
+                                                                    _updateStatusCutiAdmin(
+                                                                      item[
+                                                                          'id'],
+                                                                      'rejected',
+                                                                      item[
+                                                                          'employee_id'],
+                                                                      item[
+                                                                          'user_id'],
+                                                                      item[
+                                                                          'start_date'],
+                                                                      item[
+                                                                          'end_date'],
+                                                                      leaveType:
+                                                                          item['leave_type']
+                                                                              ?.toString(),
+                                                                      leaveDates:
+                                                                          item['leave_dates']
+                                                                              as List?,
+                                                                    ),
                                                             child: const Text(
                                                               'Tolak',
                                                               style: TextStyle(
@@ -1247,47 +1273,69 @@ class _WebCutiPageState extends State<WebCutiPage> {
                                                               width: 8),
                                                         ],
                                                         IconButton(
-                                                          icon: const Icon(
+                                                          icon: Icon(
                                                             Icons.edit_note,
-                                                            color: Colors.blue,
+                                                            color: AdminAccess
+                                                                    .canEdit
+                                                                ? Colors.blue
+                                                                : Colors.grey,
                                                             size: 20,
                                                           ),
-                                                          tooltip:
-                                                              'Ubah Status',
+                                                          tooltip: AdminAccess
+                                                                  .canEdit
+                                                              ? 'Ubah Status'
+                                                              : 'Hanya lihat (tanpa akses edit)',
                                                           padding:
                                                               EdgeInsets.zero,
                                                           constraints:
                                                               const BoxConstraints(),
-                                                          onPressed: () {
-                                                            showDialog(
-                                                              context: context,
-                                                              barrierDismissible:
-                                                                  false,
-                                                              builder: (context) =>
-                                                                  EditStatusCutiDialog(
-                                                                cutiData: item,
-                                                                onSuccess:
-                                                                    _fetchCutiData,
-                                                              ),
-                                                            );
-                                                          },
+                                                          onPressed:
+                                                              !AdminAccess
+                                                                      .canEdit
+                                                                  ? null
+                                                                  : () {
+                                                                      showDialog(
+                                                                        context:
+                                                                            context,
+                                                                        barrierDismissible:
+                                                                            false,
+                                                                        builder:
+                                                                            (context) =>
+                                                                                EditStatusCutiDialog(
+                                                                          cutiData:
+                                                                              item,
+                                                                          onSuccess:
+                                                                              _fetchCutiData,
+                                                                        ),
+                                                                      );
+                                                                    },
                                                         ),
                                                         const SizedBox(
                                                             width: 8),
                                                         IconButton(
-                                                          icon: const Icon(
+                                                          icon: Icon(
                                                             Icons
                                                                 .delete_outline,
-                                                            color: Colors.red,
+                                                            color: AdminAccess
+                                                                    .canEdit
+                                                                ? Colors.red
+                                                                : Colors.grey,
                                                             size: 20,
                                                           ),
-                                                          tooltip: 'Hapus Data',
+                                                          tooltip: AdminAccess
+                                                                  .canEdit
+                                                              ? 'Hapus Data'
+                                                              : 'Hanya lihat (tanpa akses hapus)',
                                                           padding:
                                                               EdgeInsets.zero,
                                                           constraints:
                                                               const BoxConstraints(),
-                                                          onPressed: () =>
-                                                              _deleteCuti(item),
+                                                          onPressed: AdminAccess
+                                                                  .canEdit
+                                                              ? () =>
+                                                                  _deleteCuti(
+                                                                      item)
+                                                              : null,
                                                         ),
                                                       ],
                                                     ),
@@ -1385,6 +1433,7 @@ class _LeaveBalanceDetailDialogState extends State<LeaveBalanceDetailDialog> {
   }
 
   Future<void> _saveBalance() async {
+    if (AdminAccess.denyIfViewOnly(context)) return;
     setState(() => _isSaving = true);
     try {
       if (widget.userUuid == null || widget.userUuid.toString().isEmpty) {
@@ -1494,7 +1543,9 @@ class _LeaveBalanceDetailDialogState extends State<LeaveBalanceDetailDialog> {
                     ),
                   ),
                   TextButton.icon(
-                    onPressed: () => setState(() => _isEditing = !_isEditing),
+                    onPressed: !AdminAccess.canEdit
+                        ? null
+                        : () => setState(() => _isEditing = !_isEditing),
                     icon: Icon(_isEditing ? Icons.close : Icons.edit, size: 14),
                     label: Text(
                       _isEditing ? 'Batal Edit' : 'Edit Saldo',
@@ -1720,6 +1771,7 @@ class _EditStatusCutiDialogState extends State<EditStatusCutiDialog> {
   }
 
   Future<void> _updateStatus() async {
+    if (AdminAccess.denyIfViewOnly(context)) return;
     setState(() => _isSaving = true);
     try {
       final currentUser = Supabase.instance.client.auth.currentUser;
