@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'sticky_header_table.dart';
+import 'admin_access.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
@@ -131,6 +132,7 @@ class _WebKaryawanPageState extends State<WebKaryawanPage> {
   Future<void> _toggleFreeLocation(
       Map<String, dynamic> karyawan, bool? value) async {
     if (value == null) return;
+    if (AdminAccess.denyIfViewOnly(context)) return;
 
     final originalValue = karyawan['is_free_location'];
 
@@ -173,6 +175,7 @@ class _WebKaryawanPageState extends State<WebKaryawanPage> {
   Future<void> _changeAttendanceMode(
       Map<String, dynamic> karyawan, String? value) async {
     if (value == null || value == karyawan['attendance_mode']) return;
+    if (AdminAccess.denyIfViewOnly(context)) return;
 
     final originalValue = karyawan['attendance_mode'];
 
@@ -212,6 +215,7 @@ class _WebKaryawanPageState extends State<WebKaryawanPage> {
   }
 
   Future<void> _showChangePasswordDialog(Map<String, dynamic> karyawan) async {
+    if (AdminAccess.denyIfViewOnly(context)) return;
     final passCtrl = TextEditingController();
     bool isSaving = false;
 
@@ -315,6 +319,7 @@ class _WebKaryawanPageState extends State<WebKaryawanPage> {
   }
 
   void _showAddDialog() {
+    if (AdminAccess.denyIfViewOnly(context)) return;
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -330,6 +335,7 @@ class _WebKaryawanPageState extends State<WebKaryawanPage> {
   }
 
   void _showEditDialog(Map<String, dynamic> karyawan) {
+    if (AdminAccess.denyIfViewOnly(context)) return;
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -413,12 +419,14 @@ class _WebKaryawanPageState extends State<WebKaryawanPage> {
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.blue[600],
                   foregroundColor: Colors.white,
+                  disabledBackgroundColor: Colors.grey[300],
+                  disabledForegroundColor: Colors.grey[600],
                   padding: const EdgeInsets.symmetric(
                     horizontal: 16,
                     vertical: 14,
                   ),
                 ),
-                onPressed: _showAddDialog,
+                onPressed: AdminAccess.canEdit ? _showAddDialog : null,
                 icon: const Icon(Icons.add, size: 16),
                 label: Text(
                   'Tambah Karyawan',
@@ -646,10 +654,12 @@ class _WebKaryawanPageState extends State<WebKaryawanPage> {
                                             Checkbox(
                                               value: isFreeLocation,
                                               activeColor: Colors.blue[700],
-                                              onChanged: (bool? newValue) {
-                                                _toggleFreeLocation(
-                                                    item, newValue);
-                                              },
+                                              onChanged: !AdminAccess.canEdit
+                                                  ? null
+                                                  : (bool? newValue) {
+                                                      _toggleFreeLocation(
+                                                          item, newValue);
+                                                    },
                                             ),
                                           ),
                                           DataCell(
@@ -683,16 +693,21 @@ class _WebKaryawanPageState extends State<WebKaryawanPage> {
                                                       child: Text(
                                                           'GPS saja (tanpa kamera)')),
                                                 ],
-                                                onChanged: (v) =>
-                                                    _changeAttendanceMode(
-                                                        item, v),
+                                                onChanged: !AdminAccess.canEdit
+                                                    ? null
+                                                    : (v) =>
+                                                        _changeAttendanceMode(
+                                                            item, v),
                                               ),
                                             ),
                                           ),
                                           DataCell(
                                             ElevatedButton.icon(
-                                              onPressed: () =>
-                                                  _showLeaveBalanceDialog(item),
+                                              onPressed: !AdminAccess.canEdit
+                                                  ? null
+                                                  : () =>
+                                                      _showLeaveBalanceDialog(
+                                                          item),
                                               icon: const Icon(
                                                   Icons.account_balance_wallet,
                                                   size: 14),
@@ -703,6 +718,10 @@ class _WebKaryawanPageState extends State<WebKaryawanPage> {
                                               style: ElevatedButton.styleFrom(
                                                 backgroundColor: Colors.orange,
                                                 foregroundColor: Colors.white,
+                                                disabledBackgroundColor:
+                                                    Colors.grey[300],
+                                                disabledForegroundColor:
+                                                    Colors.grey[600],
                                                 padding:
                                                     const EdgeInsets.symmetric(
                                                         horizontal: 8,
@@ -782,11 +801,15 @@ class _WebKaryawanPageState extends State<WebKaryawanPage> {
                                               itemBuilder: (context) => [
                                                 PopupMenuItem(
                                                   value: 'edit',
+                                                  enabled: AdminAccess.canEdit,
                                                   child: Row(
                                                     children: [
-                                                      const Icon(Icons.edit,
+                                                      Icon(Icons.edit,
                                                           size: 16,
-                                                          color: Colors.blue),
+                                                          color: AdminAccess
+                                                                  .canEdit
+                                                              ? Colors.blue
+                                                              : Colors.grey),
                                                       const SizedBox(width: 8),
                                                       Text('Edit Biodata',
                                                           style: GoogleFonts
@@ -798,12 +821,15 @@ class _WebKaryawanPageState extends State<WebKaryawanPage> {
                                                 ),
                                                 PopupMenuItem(
                                                   value: 'password',
+                                                  enabled: AdminAccess.canEdit,
                                                   child: Row(
                                                     children: [
-                                                      const Icon(
-                                                          Icons.lock_reset,
+                                                      Icon(Icons.lock_reset,
                                                           size: 16,
-                                                          color: Colors.orange),
+                                                          color: AdminAccess
+                                                                  .canEdit
+                                                              ? Colors.orange
+                                                              : Colors.grey),
                                                       const SizedBox(width: 8),
                                                       Text('Ubah Password',
                                                           style: GoogleFonts
@@ -1338,6 +1364,7 @@ class _AddKaryawanDialogState extends State<AddKaryawanDialog> {
   }
 
   Future<void> _saveData() async {
+    if (AdminAccess.denyIfViewOnly(context)) return;
     if (_nameCtrl.text.isEmpty ||
         _emailCtrl.text.isEmpty ||
         _passwordCtrl.text.isEmpty) {
@@ -2284,6 +2311,7 @@ class _EditKaryawanDialogState extends State<EditKaryawanDialog> {
   }
 
   Future<void> _updateData() async {
+    if (AdminAccess.denyIfViewOnly(context)) return;
     setState(() => _isSaving = true);
     try {
       dynamic childrenVal;
@@ -2828,6 +2856,7 @@ class _KaryawanLeaveBalanceDialogState
   }
 
   Future<void> _saveBalance() async {
+    if (AdminAccess.denyIfViewOnly(context)) return;
     setState(() => _isSaving = true);
     try {
       if (widget.userUuid == null || widget.userUuid.toString().isEmpty) {

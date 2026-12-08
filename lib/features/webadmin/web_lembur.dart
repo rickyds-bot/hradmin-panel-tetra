@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'sticky_header_table.dart';
+import 'admin_access.dart';
 import 'package:flutter/gestures.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -166,6 +167,7 @@ class _WebLemburPageState extends State<WebLemburPage> {
 
   Future<void> _updateStatusLembur(
       int id, String newStatus, dynamic employeeId, double durasi) async {
+    if (AdminAccess.denyIfViewOnly(context)) return;
     try {
       await Supabase.instance.client.from('overtime_requests').update({
         'status': newStatus,
@@ -202,6 +204,7 @@ class _WebLemburPageState extends State<WebLemburPage> {
   }
 
   Future<void> _deleteLembur(Map<String, dynamic> item) async {
+    if (AdminAccess.denyIfViewOnly(context)) return;
     final empName = item['employees']?['full_name'] ?? 'Karyawan';
     final confirm = await showDialog<bool>(
       context: context,
@@ -796,32 +799,42 @@ class _WebLemburPageState extends State<WebLemburPage> {
                                                       children: [
                                                         if (isPending) ...[
                                                           OutlinedButton(
-                                                            onPressed: () {
-                                                              showDialog(
-                                                                context:
-                                                                    context,
-                                                                barrierDismissible:
-                                                                    false,
-                                                                builder:
-                                                                    (context) =>
-                                                                        EditStatusLemburDialog(
-                                                                  lemburData:
-                                                                      item,
-                                                                  onSuccess:
-                                                                      _fetchLemburData,
-                                                                  initialActionStatus:
-                                                                      'rejected',
-                                                                ),
-                                                              );
-                                                            },
+                                                            onPressed:
+                                                                !AdminAccess
+                                                                        .canEdit
+                                                                    ? null
+                                                                    : () {
+                                                                        showDialog(
+                                                                          context:
+                                                                              context,
+                                                                          barrierDismissible:
+                                                                              false,
+                                                                          builder: (context) =>
+                                                                              EditStatusLemburDialog(
+                                                                            lemburData:
+                                                                                item,
+                                                                            onSuccess:
+                                                                                _fetchLemburData,
+                                                                            initialActionStatus:
+                                                                                'rejected',
+                                                                          ),
+                                                                        );
+                                                                      },
                                                             style:
                                                                 OutlinedButton
                                                                     .styleFrom(
                                                               foregroundColor:
                                                                   Colors.red,
-                                                              side: const BorderSide(
-                                                                  color: Colors
-                                                                      .red),
+                                                              disabledForegroundColor:
+                                                                  Colors.grey,
+                                                              side: BorderSide(
+                                                                  color: AdminAccess
+                                                                          .canEdit
+                                                                      ? Colors
+                                                                          .red
+                                                                      : Colors
+                                                                          .grey
+                                                                          .shade400),
                                                               minimumSize:
                                                                   const Size(
                                                                       60, 32),
@@ -840,24 +853,27 @@ class _WebLemburPageState extends State<WebLemburPage> {
                                                           const SizedBox(
                                                               width: 4),
                                                           ElevatedButton(
-                                                            onPressed: () {
-                                                              showDialog(
-                                                                context:
-                                                                    context,
-                                                                barrierDismissible:
-                                                                    false,
-                                                                builder:
-                                                                    (context) =>
-                                                                        EditStatusLemburDialog(
-                                                                  lemburData:
-                                                                      item,
-                                                                  onSuccess:
-                                                                      _fetchLemburData,
-                                                                  initialActionStatus:
-                                                                      'approved',
-                                                                ),
-                                                              );
-                                                            },
+                                                            onPressed:
+                                                                !AdminAccess
+                                                                        .canEdit
+                                                                    ? null
+                                                                    : () {
+                                                                        showDialog(
+                                                                          context:
+                                                                              context,
+                                                                          barrierDismissible:
+                                                                              false,
+                                                                          builder: (context) =>
+                                                                              EditStatusLemburDialog(
+                                                                            lemburData:
+                                                                                item,
+                                                                            onSuccess:
+                                                                                _fetchLemburData,
+                                                                            initialActionStatus:
+                                                                                'approved',
+                                                                          ),
+                                                                        );
+                                                                      },
                                                             style:
                                                                 ElevatedButton
                                                                     .styleFrom(
@@ -865,6 +881,12 @@ class _WebLemburPageState extends State<WebLemburPage> {
                                                                   Colors.green,
                                                               foregroundColor:
                                                                   Colors.white,
+                                                              disabledBackgroundColor:
+                                                                  Colors.grey
+                                                                      .shade300,
+                                                              disabledForegroundColor:
+                                                                  Colors.grey
+                                                                      .shade600,
                                                               minimumSize:
                                                                   const Size(
                                                                       60, 32),
@@ -884,39 +906,59 @@ class _WebLemburPageState extends State<WebLemburPage> {
                                                               width: 8),
                                                         ],
                                                         IconButton(
-                                                          icon: const Icon(
+                                                          icon: Icon(
                                                             Icons.edit_note,
-                                                            color: Colors.blue,
+                                                            color: AdminAccess
+                                                                    .canEdit
+                                                                ? Colors.blue
+                                                                : Colors.grey,
                                                             size: 18,
                                                           ),
-                                                          tooltip:
-                                                              'Edit Data & Catatan',
-                                                          onPressed: () {
-                                                            showDialog(
-                                                              context: context,
-                                                              barrierDismissible:
-                                                                  false,
-                                                              builder: (context) =>
-                                                                  EditStatusLemburDialog(
-                                                                lemburData:
-                                                                    item,
-                                                                onSuccess:
-                                                                    _fetchLemburData,
-                                                              ),
-                                                            );
-                                                          },
+                                                          tooltip: AdminAccess
+                                                                  .canEdit
+                                                              ? 'Edit Data & Catatan'
+                                                              : 'Hanya lihat (tanpa akses edit)',
+                                                          onPressed:
+                                                              !AdminAccess
+                                                                      .canEdit
+                                                                  ? null
+                                                                  : () {
+                                                                      showDialog(
+                                                                        context:
+                                                                            context,
+                                                                        barrierDismissible:
+                                                                            false,
+                                                                        builder:
+                                                                            (context) =>
+                                                                                EditStatusLemburDialog(
+                                                                          lemburData:
+                                                                              item,
+                                                                          onSuccess:
+                                                                              _fetchLemburData,
+                                                                        ),
+                                                                      );
+                                                                    },
                                                         ),
                                                         IconButton(
-                                                          icon: const Icon(
+                                                          icon: Icon(
                                                             Icons
                                                                 .delete_outline,
-                                                            color: Colors.red,
+                                                            color: AdminAccess
+                                                                    .canEdit
+                                                                ? Colors.red
+                                                                : Colors.grey,
                                                             size: 18,
                                                           ),
-                                                          tooltip: 'Hapus Data',
-                                                          onPressed: () =>
-                                                              _deleteLembur(
-                                                                  item),
+                                                          tooltip: AdminAccess
+                                                                  .canEdit
+                                                              ? 'Hapus Data'
+                                                              : 'Hanya lihat (tanpa akses hapus)',
+                                                          onPressed: AdminAccess
+                                                                  .canEdit
+                                                              ? () =>
+                                                                  _deleteLembur(
+                                                                      item)
+                                                              : null,
                                                         ),
                                                       ],
                                                     ),
@@ -1079,6 +1121,7 @@ class _EditStatusLemburDialogState extends State<EditStatusLemburDialog> {
   }
 
   Future<void> _updateStatus() async {
+    if (AdminAccess.denyIfViewOnly(context)) return;
     if (_endTime.isBefore(_startTime)) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(

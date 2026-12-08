@@ -16,6 +16,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'dart:io';
+import 'dart:ui' show ImageFilter;
 import 'package:camera/camera.dart';
 import 'kamera_absen_page.dart';
 import 'kamera_foto_page.dart';
@@ -206,101 +207,119 @@ class _KaryawanPageState extends State<KaryawanPage>
   }
 
   // =========================================================================
-  // --- WIDGET CUSTOM BOTTOM NAV BAR ALA GOJEK ---
+  // --- WIDGET CUSTOM BOTTOM NAV BAR (FLOATING GLASS / TRANSPARENT) ---
   // =========================================================================
-  Widget _buildGojekBottomNav(
+  Widget _buildGlassBottomNav(
       List<Map<String, dynamic>> items, int currentIndex) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.08),
-            blurRadius: 10,
-            offset: const Offset(0, -2),
-          ),
-        ],
-      ),
-      child: SafeArea(
-        child: Row(
-          children: List.generate(items.length, (index) {
-            final isSelected = index == currentIndex;
-            final item = items[index];
+    const double barHeight = 66;
+    const double radius = 34;
+    final int count = items.length;
+    final Color activeColor = Colors.blue.shade900;
+    final Color inactiveColor = Colors.grey.shade600;
 
-            return Expanded(
-              child: InkWell(
-                onTap: () => setState(() => _currentMenuIndex = index),
-                child: Container(
-                  decoration: isSelected
-                      ? BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [
-                              Colors.blue.withOpacity(0.12),
-                              Colors.white.withOpacity(0.0),
-                            ],
-                          ),
-                        )
-                      : null,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      // --- GARIS GRADASI ATAS (INDICATOR ALA GOJEK) ---
-                      AnimatedContainer(
-                        duration: const Duration(milliseconds: 250),
-                        height: 3.5,
-                        margin: const EdgeInsets.symmetric(horizontal: 0),
-                        decoration: BoxDecoration(
-                          gradient: isSelected
-                              ? LinearGradient(
-                                  colors: [
-                                    Colors.blue.shade400,
-                                    Colors.blue.shade900,
-                                  ],
-                                )
-                              : const LinearGradient(
-                                  colors: [
-                                    Colors.transparent,
-                                    Colors.transparent,
-                                  ],
-                                ),
-                          borderRadius: const BorderRadius.vertical(
-                            bottom: Radius.circular(4),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      // --- ICON TAB ---
-                      Icon(
-                        item['icon'],
-                        color: isSelected
-                            ? Colors.blue.shade900
-                            : Colors.grey.shade500,
-                        size: 24,
-                      ),
-                      const SizedBox(height: 4),
-                      // --- LABEL TEXT ---
-                      Text(
-                        item['label'],
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight:
-                              isSelected ? FontWeight.bold : FontWeight.normal,
-                          color: isSelected
-                              ? Colors.blue.shade900
-                              : Colors.grey.shade600,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                    ],
+    return SafeArea(
+      top: false,
+      minimum: const EdgeInsets.only(bottom: 8),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+        child: DecoratedBox(
+          // Shadow diletakkan di luar ClipRRect agar tidak terpotong
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(radius),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.08),
+                blurRadius: 24,
+                offset: const Offset(0, 8),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(radius),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+              child: Container(
+                height: barHeight,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(radius),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.55),
+                    width: 1,
                   ),
                 ),
+                child: Stack(
+                  children: [
+                    // --- INDIKATOR PILL YANG BERGESER ---
+                    AnimatedAlign(
+                      duration: const Duration(milliseconds: 280),
+                      curve: Curves.easeOutCubic,
+                      alignment: Alignment(
+                        count <= 1 ? 0 : -1 + (2 * currentIndex / (count - 1)),
+                        0,
+                      ),
+                      child: FractionallySizedBox(
+                        widthFactor: 1 / count,
+                        heightFactor: 1,
+                        child: Padding(
+                          padding: const EdgeInsets.all(5),
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.35),
+                              borderRadius: BorderRadius.circular(radius - 5),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    // --- ITEM TAB ---
+                    Row(
+                      children: List.generate(count, (index) {
+                        final bool isSelected = index == currentIndex;
+                        final item = items[index];
+                        return Expanded(
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(radius),
+                            splashColor: Colors.transparent,
+                            highlightColor: Colors.transparent,
+                            onTap: () =>
+                                setState(() => _currentMenuIndex = index),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  item['icon'],
+                                  size: 25,
+                                  color:
+                                      isSelected ? activeColor : inactiveColor,
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  item['label'],
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: isSelected
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                    color: isSelected
+                                        ? activeColor
+                                        : inactiveColor,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      }),
+                    ),
+                  ],
+                ),
               ),
-            );
-          }),
+            ),
+          ),
         ),
       ),
     );
@@ -418,6 +437,7 @@ class _KaryawanPageState extends State<KaryawanPage>
 
     return Scaffold(
       backgroundColor: Colors.grey.shade100,
+      extendBody: true, // konten tampil di belakang bar transparan
       // --- UPDATE: Menghilangkan AppBar untuk Beranda DAN Profil ---
       appBar: (safeIndex == 0 || safeIndex == activePages.length - 1)
           ? null
@@ -435,7 +455,7 @@ class _KaryawanPageState extends State<KaryawanPage>
               foregroundColor: Colors.white,
             ),
       body: activePages[safeIndex],
-      bottomNavigationBar: _buildGojekBottomNav(activeNavItems, safeIndex),
+      bottomNavigationBar: _buildGlassBottomNav(activeNavItems, safeIndex),
     );
   }
 }
@@ -1039,7 +1059,7 @@ class _AbsensiKaryawanTabState extends State<AbsensiKaryawanTab> {
   Widget _metricCard(String t, String v, IconData i, Color c) => Expanded(
         child: Card(
           elevation: 6,
-          shadowColor: Colors.black.withOpacity(0.3),
+          shadowColor: Colors.black.withValues(alpha: 0.3),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
@@ -2095,7 +2115,7 @@ class _CutiKaryawanTabState extends State<CutiKaryawanTab> {
                 color: Colors.white,
                 surfaceTintColor: Colors.transparent,
                 elevation: 3,
-                shadowColor: Colors.black.withOpacity(0.15),
+                shadowColor: Colors.black.withValues(alpha: 0.15),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),
                   side: BorderSide(color: Colors.grey.shade200),
@@ -2480,7 +2500,7 @@ class _RiwayatCutiListState extends State<RiwayatCutiList> {
             trailing: Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
-                  color: statusColor.withOpacity(0.1),
+                  color: statusColor.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(color: statusColor)),
               child: Text(status,
@@ -2748,7 +2768,7 @@ class _LemburKaryawanTabState extends State<LemburKaryawanTab> {
           width: double.infinity,
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: terpilih ? warna.withOpacity(0.08) : Colors.white,
+            color: terpilih ? warna.withValues(alpha: 0.08) : Colors.white,
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
               color: terpilih ? warna : Colors.grey.shade300,
@@ -2757,7 +2777,7 @@ class _LemburKaryawanTabState extends State<LemburKaryawanTab> {
             boxShadow: terpilih
                 ? [
                     BoxShadow(
-                      color: warna.withOpacity(0.15),
+                      color: warna.withValues(alpha: 0.15),
                       blurRadius: 8,
                       offset: const Offset(0, 3),
                     ),
@@ -2769,7 +2789,7 @@ class _LemburKaryawanTabState extends State<LemburKaryawanTab> {
               Container(
                 padding: const EdgeInsets.all(9),
                 decoration: BoxDecoration(
-                  color: warna.withOpacity(0.12),
+                  color: warna.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Icon(icon, color: warna, size: 22),
@@ -2797,7 +2817,7 @@ class _LemburKaryawanTabState extends State<LemburKaryawanTab> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(
-                    color: warna.withOpacity(0.12),
+                    color: warna.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(badge,
@@ -3140,7 +3160,7 @@ class _LemburKaryawanTabState extends State<LemburKaryawanTab> {
                 color: Colors.white,
                 surfaceTintColor: Colors.transparent,
                 elevation: 3,
-                shadowColor: Colors.black.withOpacity(0.15),
+                shadowColor: Colors.black.withValues(alpha: 0.15),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),
                   side: BorderSide(color: Colors.grey.shade200),
@@ -4003,7 +4023,7 @@ class _RiwayatLemburListState extends State<RiwayatLemburList> {
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 8, vertical: 4),
                               decoration: BoxDecoration(
-                                  color: statusColor.withOpacity(0.1),
+                                  color: statusColor.withValues(alpha: 0.1),
                                   borderRadius: BorderRadius.circular(20),
                                   border: Border.all(color: statusColor)),
                               child: Text(status,
@@ -4438,7 +4458,7 @@ class _ManagerApprovalTabState extends State<ManagerApprovalTab> {
                         padding: const EdgeInsets.symmetric(
                             horizontal: 10, vertical: 4),
                         decoration: BoxDecoration(
-                            color: statusColor.withOpacity(0.1),
+                            color: statusColor.withValues(alpha: 0.1),
                             borderRadius: BorderRadius.circular(20),
                             border: Border.all(color: statusColor, width: 1.2)),
                         child: Text(statusText,
@@ -4567,7 +4587,7 @@ class _ManagerApprovalTabState extends State<ManagerApprovalTab> {
                         padding: const EdgeInsets.symmetric(
                             horizontal: 10, vertical: 4),
                         decoration: BoxDecoration(
-                            color: statusColor.withOpacity(0.1),
+                            color: statusColor.withValues(alpha: 0.1),
                             borderRadius: BorderRadius.circular(20),
                             border: Border.all(color: statusColor, width: 1.2)),
                         child: Text(statusText,
@@ -4611,7 +4631,7 @@ class _ManagerApprovalTabState extends State<ManagerApprovalTab> {
                 color: Colors.white,
                 surfaceTintColor: Colors.transparent,
                 elevation: 3,
-                shadowColor: Colors.black.withOpacity(0.15),
+                shadowColor: Colors.black.withValues(alpha: 0.15),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),
                   side: BorderSide(color: Colors.grey.shade200),
@@ -5211,7 +5231,7 @@ class _ProfilKaryawanTabState extends State<ProfilKaryawanTab> {
                     children: [
                       Card(
                         elevation: 10,
-                        shadowColor: Colors.black.withOpacity(0.3),
+                        shadowColor: Colors.black.withValues(alpha: 0.3),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(15),
                         ),

@@ -1,6 +1,7 @@
 import 'dart:math' show cos, asin, sqrt;
 import 'package:flutter/material.dart';
 import 'sticky_header_table.dart';
+import 'admin_access.dart';
 import 'package:flutter/gestures.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -360,6 +361,7 @@ class _WebAbsensiPageState extends State<WebAbsensiPage> {
 
   // Edit manual absensi oleh admin (wajib isi alasan koreksi)
   Future<void> _editAbsensi(Map<String, dynamic> item) async {
+    if (AdminAccess.denyIfViewOnly(context)) return;
     final empName = item['employees']?['full_name'] ?? 'Karyawan';
     DateTime dt = DateTime.parse(item['created_at']).toLocal();
 
@@ -482,6 +484,7 @@ class _WebAbsensiPageState extends State<WebAbsensiPage> {
   }
 
   Future<void> _deleteAbsensi(Map<String, dynamic> item) async {
+    if (AdminAccess.denyIfViewOnly(context)) return;
     final empName = item['employees']?['full_name'] ?? 'Karyawan';
     final confirm = await showDialog<bool>(
       context: context,
@@ -1564,28 +1567,46 @@ class _WebAbsensiPageState extends State<WebAbsensiPage> {
                                                           MainAxisSize.min,
                                                       children: [
                                                         IconButton(
-                                                          icon: const Icon(
+                                                          icon: Icon(
                                                             Icons.edit_outlined,
-                                                            color: Colors
-                                                                .blueAccent,
+                                                            color: AdminAccess
+                                                                    .canEdit
+                                                                ? Colors
+                                                                    .blueAccent
+                                                                : Colors.grey,
                                                             size: 18,
                                                           ),
-                                                          tooltip: 'Edit',
-                                                          onPressed: () =>
-                                                              _editAbsensi(
-                                                                  item),
+                                                          tooltip: AdminAccess
+                                                                  .canEdit
+                                                              ? 'Edit'
+                                                              : 'Hanya lihat (tanpa akses edit)',
+                                                          onPressed: AdminAccess
+                                                                  .canEdit
+                                                              ? () =>
+                                                                  _editAbsensi(
+                                                                      item)
+                                                              : null,
                                                         ),
                                                         IconButton(
-                                                          icon: const Icon(
+                                                          icon: Icon(
                                                             Icons
                                                                 .delete_outline,
-                                                            color: Colors.red,
+                                                            color: AdminAccess
+                                                                    .canEdit
+                                                                ? Colors.red
+                                                                : Colors.grey,
                                                             size: 18,
                                                           ),
-                                                          tooltip: 'Hapus',
-                                                          onPressed: () =>
-                                                              _deleteAbsensi(
-                                                                  item),
+                                                          tooltip: AdminAccess
+                                                                  .canEdit
+                                                              ? 'Hapus'
+                                                              : 'Hanya lihat (tanpa akses hapus)',
+                                                          onPressed: AdminAccess
+                                                                  .canEdit
+                                                              ? () =>
+                                                                  _deleteAbsensi(
+                                                                      item)
+                                                              : null,
                                                         ),
                                                       ],
                                                     ),
