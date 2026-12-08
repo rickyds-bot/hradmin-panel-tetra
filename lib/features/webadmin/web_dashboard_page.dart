@@ -16,6 +16,7 @@ import 'web_pemberitahuan_page.dart';
 import 'web_laporan_cuti.dart';
 import 'web_laporan_lembur.dart';
 import 'web_ruang_meeting_page.dart';
+import 'admin_access.dart';
 
 class WebDashboardPage extends StatefulWidget {
   const WebDashboardPage({super.key});
@@ -28,6 +29,34 @@ class _WebDashboardPageState extends State<WebDashboardPage> {
   int _selectedIndex = 0;
   bool _isSidebarExpanded = true;
   bool _isLaporanExpanded = false; // Status expand menu Laporan
+
+  // Nama admin yang sedang login (diambil dari tabel employees berdasarkan email)
+  String _adminName = 'Administrator';
+  bool get _isViewOnly => AdminAccess.isViewOnly;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAdminName();
+  }
+
+  Future<void> _loadAdminName() async {
+    try {
+      final email = Supabase.instance.client.auth.currentUser?.email;
+      if (email == null || email.isEmpty) return;
+      final row = await Supabase.instance.client
+          .from('employees')
+          .select('full_name')
+          .eq('email', email)
+          .maybeSingle();
+      final name = (row?['full_name'] ?? '').toString().trim();
+      if (name.isNotEmpty && mounted) {
+        setState(() => _adminName = name);
+      }
+    } catch (_) {
+      // Jika gagal, tetap tampilkan nama default
+    }
+  }
 
   // Urutan judul disesuaikan persis dengan urutan indeks _pages di bawah
   final List<String> _pageTitles = [
@@ -303,7 +332,7 @@ class _WebDashboardPageState extends State<WebDashboardPage> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    'Administrator',
+                                    _adminName,
                                     overflow: TextOverflow.ellipsis,
                                     style: GoogleFonts.plusJakartaSans(
                                       fontSize: 12,
@@ -312,7 +341,7 @@ class _WebDashboardPageState extends State<WebDashboardPage> {
                                     ),
                                   ),
                                   Text(
-                                    'Setting',
+                                    _isViewOnly ? 'Hanya lihat' : 'Setting',
                                     overflow: TextOverflow.ellipsis,
                                     style: GoogleFonts.plusJakartaSans(
                                       fontSize: 10,

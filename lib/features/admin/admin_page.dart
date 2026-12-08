@@ -5,6 +5,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'dart:convert';
 import 'package:mobile_absensi/features/webadmin/web_ruang_meeting_page.dart';
+import 'package:mobile_absensi/features/webadmin/admin_access.dart';
 
 // Daftar tanggal cuti yang dipilih karyawan satu per satu (kolom leave_dates).
 // Kosong/null pada data lama -> kembali memakai rentang start_date s/d end_date.
@@ -768,6 +769,7 @@ class _DetailKaryawanDialogState extends State<_DetailKaryawanDialog> {
 
   Future<void> _changeAttendanceMode(String? value) async {
     if (value == null || value == _attendanceMode) return;
+    if (AdminAccess.denyIfViewOnly(context)) return;
 
     final String originalValue = _attendanceMode;
     setState(() {
@@ -809,6 +811,7 @@ class _DetailKaryawanDialogState extends State<_DetailKaryawanDialog> {
 
   Future<void> _toggleFreeLocation(bool? value) async {
     if (value == null) return;
+    if (AdminAccess.denyIfViewOnly(context)) return;
 
     final bool originalValue = _isFreeLocation;
     setState(() {
@@ -1020,9 +1023,10 @@ class _DetailKaryawanDialogState extends State<_DetailKaryawanDialog> {
                             activeColor: Colors.blue[700],
                             materialTapTargetSize:
                                 MaterialTapTargetSize.shrinkWrap,
-                            onChanged: _isSavingFreeLocation
-                                ? null
-                                : _toggleFreeLocation,
+                            onChanged:
+                                (_isSavingFreeLocation || !AdminAccess.canEdit)
+                                    ? null
+                                    : _toggleFreeLocation,
                           ),
                         ),
                         const SizedBox(width: 6),
@@ -1067,8 +1071,9 @@ class _DetailKaryawanDialogState extends State<_DetailKaryawanDialog> {
                                   value: 'gps_only',
                                   child: Text('GPS saja (tanpa kamera)')),
                             ],
-                            onChanged:
-                                _isSavingMode ? null : _changeAttendanceMode,
+                            onChanged: (_isSavingMode || !AdminAccess.canEdit)
+                                ? null
+                                : _changeAttendanceMode,
                           ),
                         ),
                       ],
@@ -1842,6 +1847,7 @@ class __RequestListWidgetState extends State<_RequestListWidget> {
   Future<void> _updateStatusCuti(int id, String newStatus, String? userId,
       String startDate, String endDate,
       {String? leaveType, List<dynamic>? leaveDates}) async {
+    if (AdminAccess.denyIfViewOnly(context)) return;
     try {
       await Supabase.instance.client.from('leave_requests').update({
         'status': newStatus,
@@ -1924,6 +1930,7 @@ class __RequestListWidgetState extends State<_RequestListWidget> {
 
   Future<void> _updateStatusLembur(
       int id, String newStatus, dynamic employeeId, int durasiMenit) async {
+    if (AdminAccess.denyIfViewOnly(context)) return;
     try {
       await Supabase.instance.client.from('overtime_requests').update({
         'status': newStatus,
@@ -2219,33 +2226,38 @@ class __RequestListWidgetState extends State<_RequestListWidget> {
                                 children: [
                                   Expanded(
                                     child: OutlinedButton(
-                                      onPressed: () {
-                                        if (widget.tableName ==
-                                            'leave_requests') {
-                                          _updateStatusCuti(
-                                            row['id'],
-                                            'rejected',
-                                            row['user_id']?.toString(),
-                                            row['start_date'],
-                                            row['end_date'],
-                                            leaveType:
-                                                row['leave_type']?.toString(),
-                                            leaveDates:
-                                                row['leave_dates'] as List?,
-                                          );
-                                        } else {
-                                          _updateStatusLembur(
-                                            row['id'],
-                                            'rejected',
-                                            row['employee_id'],
-                                            _menitLembur(row),
-                                          );
-                                        }
-                                      },
+                                      onPressed: !AdminAccess.canEdit
+                                          ? null
+                                          : () {
+                                              if (widget.tableName ==
+                                                  'leave_requests') {
+                                                _updateStatusCuti(
+                                                  row['id'],
+                                                  'rejected',
+                                                  row['user_id']?.toString(),
+                                                  row['start_date'],
+                                                  row['end_date'],
+                                                  leaveType: row['leave_type']
+                                                      ?.toString(),
+                                                  leaveDates: row['leave_dates']
+                                                      as List?,
+                                                );
+                                              } else {
+                                                _updateStatusLembur(
+                                                  row['id'],
+                                                  'rejected',
+                                                  row['employee_id'],
+                                                  _menitLembur(row),
+                                                );
+                                              }
+                                            },
                                       style: OutlinedButton.styleFrom(
                                         foregroundColor: Colors.red,
-                                        side:
-                                            const BorderSide(color: Colors.red),
+                                        disabledForegroundColor: Colors.grey,
+                                        side: BorderSide(
+                                            color: AdminAccess.canEdit
+                                                ? Colors.red
+                                                : Colors.grey.shade400),
                                         minimumSize: const Size(0, 32),
                                         padding: EdgeInsets.zero,
                                       ),
@@ -2261,32 +2273,38 @@ class __RequestListWidgetState extends State<_RequestListWidget> {
                                   const SizedBox(width: 10),
                                   Expanded(
                                     child: ElevatedButton(
-                                      onPressed: () {
-                                        if (widget.tableName ==
-                                            'leave_requests') {
-                                          _updateStatusCuti(
-                                            row['id'],
-                                            'approved',
-                                            row['user_id']?.toString(),
-                                            row['start_date'],
-                                            row['end_date'],
-                                            leaveType:
-                                                row['leave_type']?.toString(),
-                                            leaveDates:
-                                                row['leave_dates'] as List?,
-                                          );
-                                        } else {
-                                          _updateStatusLembur(
-                                            row['id'],
-                                            'approved',
-                                            row['employee_id'],
-                                            _menitLembur(row),
-                                          );
-                                        }
-                                      },
+                                      onPressed: !AdminAccess.canEdit
+                                          ? null
+                                          : () {
+                                              if (widget.tableName ==
+                                                  'leave_requests') {
+                                                _updateStatusCuti(
+                                                  row['id'],
+                                                  'approved',
+                                                  row['user_id']?.toString(),
+                                                  row['start_date'],
+                                                  row['end_date'],
+                                                  leaveType: row['leave_type']
+                                                      ?.toString(),
+                                                  leaveDates: row['leave_dates']
+                                                      as List?,
+                                                );
+                                              } else {
+                                                _updateStatusLembur(
+                                                  row['id'],
+                                                  'approved',
+                                                  row['employee_id'],
+                                                  _menitLembur(row),
+                                                );
+                                              }
+                                            },
                                       style: ElevatedButton.styleFrom(
                                         backgroundColor: Colors.green,
                                         foregroundColor: Colors.white,
+                                        disabledBackgroundColor:
+                                            Colors.grey.shade300,
+                                        disabledForegroundColor:
+                                            Colors.grey.shade600,
                                         minimumSize: const Size(0, 32),
                                         padding: EdgeInsets.zero,
                                       ),
