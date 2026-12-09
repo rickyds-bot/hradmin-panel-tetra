@@ -114,6 +114,31 @@ String _formatDaftarTanggalCuti(List<DateTime> dates) {
 String _fmtLengkapCuti(DateTime d) =>
     '${d.day} ${_namaBulanCuti[d.month - 1]} ${d.year}';
 
+// Jenis yang tanggalnya ditulis berupa daftar tanggal (tanpa "s/d").
+bool _pakaiFormatDaftarTanggal(String? jenis) {
+  return jenis == 'Izin Pribadi' ||
+      jenis == 'Izin Sakit' ||
+      jenis == 'Dinas Luar' ||
+      jenis == 'Cuti Khusus (Menikah, Kedukaan & Lahiran)';
+}
+
+// Rentang berurutan -> "28 Desember 2026" / "28 & 29 Desember 2026" /
+// "28, 29 & 30 Desember 2026". Parameter denganJumlah menambah awalan "N hari".
+String _formatRentangBerurutan(DateTime start, DateTime end,
+    {bool denganJumlah = false}) {
+  final awal = DateTime(start.year, start.month, start.day);
+  final akhir = DateTime(end.year, end.month, end.day);
+  final dates = <DateTime>[];
+  DateTime cur = awal;
+  while (!cur.isAfter(akhir)) {
+    dates.add(cur);
+    cur = DateTime(cur.year, cur.month, cur.day + 1);
+  }
+  if (dates.isEmpty) dates.add(awal);
+  final teks = _formatDaftarTanggalCuti(dates);
+  return denganJumlah ? '${dates.length} hari $teks' : teks;
+}
+
 // Baca kolom leave_dates (null/kosong pada data lama).
 List<DateTime> _parseLeaveDates(dynamic raw) {
   final out = <DateTime>[];
@@ -339,7 +364,7 @@ class _MultiDatePickerDialogState extends State<_MultiDatePickerDialog> {
         if (_akhir == null) {
           return 'Mulai ${_fmtLengkapCuti(_awal!)} - ketuk tanggal selesai';
         }
-        return '${_fmtLengkapCuti(_awal!)} s/d ${_fmtLengkapCuti(_akhir!)}';
+        return _formatRentangBerurutan(_awal!, _akhir!, denganJumlah: true);
     }
   }
 
@@ -922,7 +947,11 @@ class _WebCutiFormState extends State<_WebCutiForm> {
                           ? (_selectedLeaveType == 'Cuti Melahirkan'
                               ? 'Pilih Tanggal Mulai'
                               : 'Pilih Rentang Tanggal')
-                          : '${portalFmtDate(_dateRange!.start)} s/d ${portalFmtDate(_dateRange!.end)}',
+                          : _pakaiFormatDaftarTanggal(_selectedLeaveType)
+                              ? _formatRentangBerurutan(
+                                  _dateRange!.start, _dateRange!.end,
+                                  denganJumlah: true)
+                              : '${portalFmtDate(_dateRange!.start)} s/d ${portalFmtDate(_dateRange!.end)}',
                   style: const TextStyle(fontSize: 13),
                 ),
                 style: OutlinedButton.styleFrom(
@@ -1784,6 +1813,15 @@ class _CutiHistory extends StatefulWidget {
 }
 
 class _CutiHistoryState extends State<_CutiHistory> {
+  // Izin Pribadi/Sakit, Dinas Luar & Cuti Khusus: daftar tanggal tanpa "s/d".
+  String? _tanggalRiwayatIzin(Map row) {
+    if (!_pakaiFormatDaftarTanggal(row['leave_type']?.toString())) return null;
+    final st = DateTime.tryParse(row['start_date']?.toString() ?? '');
+    final en = DateTime.tryParse(row['end_date']?.toString() ?? '');
+    if (st == null || en == null) return null;
+    return _formatRentangBerurutan(st, en);
+  }
+
   bool _loading = true;
   List<Map<String, dynamic>> _rows = [];
   Map<int, String> _names = {};
@@ -1837,7 +1875,8 @@ class _CutiHistoryState extends State<_CutiHistory> {
           line1: (row['leave_type'] == 'Cuti Tahunan' &&
                   _parseLeaveDates(row['leave_dates']).isNotEmpty)
               ? _formatDaftarTanggalCuti(_parseLeaveDates(row['leave_dates']))
-              : '${portalTanggal(row['start_date']?.toString())} s/d ${portalTanggal(row['end_date']?.toString())}',
+              : _tanggalRiwayatIzin(row) ??
+                  '${portalTanggal(row['start_date']?.toString())} s/d ${portalTanggal(row['end_date']?.toString())}',
           line2: 'Alasan: ${row['reason'] ?? '-'}',
           line3: (!pending && approver.isNotEmpty)
               ? 'Approved by: $approver'
