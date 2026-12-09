@@ -144,6 +144,10 @@ class _AdminPageState extends State<AdminPage> {
   List<Map<String, dynamic>> _tidakHadirList = [];
   int _totalPendingCuti = 0;
   int _totalPendingLembur = 0;
+  // Daftar pengajuan pending (untuk popup saat card diklik)
+  List<Map<String, dynamic>> _pendingCutiList = [];
+  List<Map<String, dynamic>> _pendingLemburList = [];
+  Map<String, String> _empNameMap = {};
 
   @override
   void initState() {
@@ -163,12 +167,15 @@ class _AdminPageState extends State<AdminPage> {
       int tetap = 0, kontrak = 0;
       List<dynamic> nonAdminIds = [];
       final List<Map<String, dynamic>> activeEmps = [];
+      final Map<String, String> empNameMap = {};
 
       for (var emp in karyawanRes) {
         final role = (emp['role'] ?? '').toString().trim().toLowerCase();
         if (role == 'admin') continue;
 
         nonAdminIds.add(emp['id']);
+        empNameMap[emp['id'].toString()] =
+            (emp['full_name'] ?? 'Tanpa Nama').toString();
 
         // Karyawan non-aktif tidak ikut dihitung sebagai "tidak hadir"
         if (emp['is_active'] != false) {
@@ -260,7 +267,7 @@ class _AdminPageState extends State<AdminPage> {
       // 4. Cuti/Izin Pending (belum di-approve/reject), per karyawan unik
       final cutiPendingRes = await Supabase.instance.client
           .from('leave_requests')
-          .select('employee_id')
+          .select()
           .ilike('status', 'pending');
       final int totalPendingCuti = cutiPendingRes
           .map((e) => e['employee_id'].toString())
@@ -268,16 +275,34 @@ class _AdminPageState extends State<AdminPage> {
           .toSet()
           .length;
 
+      // Daftar pengajuan cuti pending untuk popup (urut terbaru dulu)
+      final List<Map<String, dynamic>> pendingCutiList = cutiPendingRes
+          .where((e) => nonAdminStrings.contains(e['employee_id'].toString()))
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+      pendingCutiList.sort((a, b) => (b['created_at'] ?? '')
+          .toString()
+          .compareTo((a['created_at'] ?? '').toString()));
+
       // 5. Lembur Pending (belum di-approve/reject)
       // Dihitung per PENGAJUAN (bukan per karyawan unik), supaya satu karyawan
       // dengan beberapa pengajuan pending tetap terhitung semuanya.
       final lemburRes = await Supabase.instance.client
           .from('overtime_requests')
-          .select('employee_id')
+          .select()
           .ilike('status', 'pending');
       final int totalPendingLembur = lemburRes
           .where((e) => nonAdminStrings.contains(e['employee_id'].toString()))
           .length;
+
+      // Daftar pengajuan lembur pending untuk popup (urut terbaru dulu)
+      final List<Map<String, dynamic>> pendingLemburList = lemburRes
+          .where((e) => nonAdminStrings.contains(e['employee_id'].toString()))
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+      pendingLemburList.sort((a, b) => (b['created_at'] ?? '')
+          .toString()
+          .compareTo((a['created_at'] ?? '').toString()));
 
       if (mounted) {
         setState(() {
@@ -289,6 +314,9 @@ class _AdminPageState extends State<AdminPage> {
           _totalTidakHadirHariIni = tidakHadir.length;
           _totalPendingCuti = totalPendingCuti;
           _totalPendingLembur = totalPendingLembur;
+          _pendingCutiList = pendingCutiList;
+          _pendingLemburList = pendingLemburList;
+          _empNameMap = empNameMap;
           _isLoadingStats = false;
         });
       }
@@ -399,6 +427,214 @@ class _AdminPageState extends State<AdminPage> {
           ),
         ],
       ),
+    );
+  }
+
+  // ----------------------------------------------------------------------
+  // Popup daftar pengajuan Cuti/Izin & Lembur yang masih PENDING (hanya lihat)
+  // ----------------------------------------------------------------------
+  String _fmtTglPendek(dynamic raw) {
+    final t = raw?.toString() ?? '';
+    if (t.length < 10) return '-';
+    final d = DateTime.tryParse(t.substring(0, 10));
+    return d == null ? '-' : DateFormat('dd-MM-yyyy').format(d);
+  }
+
+  String _teksTanggalCutiPending(Map<String, dynamic> row) {
+    final raw = row['leave_dates'];
+    if (row['leave_type'] == 'Cuti Tahunan' && raw is List && raw.isNotEmpty) {
+      final out = <String>[];
+      for (final e in raw) {
+        final t = _fmtTglPendek(e);
+        if (t != '-') out.add(t);
+      }
+      if (out.isNotEmpty) return out.join(', ');
+    }
+    // Izin Pribadi, Izin Sakit, Dinas Luar & Cuti Khusus: tanpa "s/d",
+    // contoh "28 Desember 2026" / "28 & 29 Desember 2026"
+    final jenis = row['leave_type']?.toString();
+    if (jenis == 'Izin Pribadi' ||
+        jenis == 'Izin Sakit' ||
+        jenis == 'Dinas Luar' ||
+        jenis == 'Cuti Khusus (Menikah, Kedukaan & Lahiran)') {
+      final st = DateTime.tryParse(row['start_date']?.toString() ?? '');
+      final en = DateTime.tryParse(row['end_date']?.toString() ?? '');
+      if (st != null && en != null) {
+        final daftar = <DateTime>[];
+        DateTime cur = DateTime(st.year, st.month, st.day);
+        final akhir = DateTime(en.year, en.month, en.day);
+        while (!cur.isAfter(akhir)) {
+          daftar.add(cur);
+          cur = DateTime(cur.year, cur.month, cur.day + 1);
+        }
+        if (daftar.isNotEmpty) return _formatDaftarTanggalCuti(daftar);
+      }
+    }
+    return '${_fmtTglPendek(row['start_date'])} s/d ${_fmtTglPendek(row['end_date'])}';
+  }
+
+  String _fmtJamLembur(dynamic raw) {
+    final t = raw?.toString() ?? '';
+    if (t.isEmpty || t == 'null') return '-';
+    try {
+      String clean = t;
+      if (clean.contains('+')) clean = clean.substring(0, clean.indexOf('+'));
+      clean = clean.replaceAll('Z', '');
+      if (clean.contains('T') || clean.contains('-')) {
+        return DateFormat('HH:mm').format(DateTime.parse(clean));
+      }
+      return clean.length >= 5 ? clean.substring(0, 5) : clean;
+    } catch (_) {
+      return '-';
+    }
+  }
+
+  int _menitLemburPending(Map<String, dynamic> row) {
+    try {
+      final String? start = row['start_time']?.toString();
+      final String? end = row['end_time']?.toString();
+      if (start != null && end != null && start != 'null' && end != 'null') {
+        DateTime p(String v) {
+          String c = v;
+          if (c.contains('+')) c = c.substring(0, c.indexOf('+'));
+          c = c.replaceAll('Z', '');
+          return (c.contains('T') || c.contains('-'))
+              ? DateTime.parse(c)
+              : DateTime.parse('1970-01-01 $c');
+        }
+
+        final dtStart = p(start);
+        final dtEnd = p(end);
+        Duration diff = dtEnd.difference(dtStart);
+        if (diff.isNegative) {
+          diff = dtEnd.add(const Duration(days: 1)).difference(dtStart);
+        }
+        return diff.inMinutes;
+      }
+    } catch (_) {}
+    final double jam =
+        double.tryParse(row['duration_hours']?.toString() ?? '0') ?? 0.0;
+    return (jam * 60).round();
+  }
+
+  String _teksDurasi(int menit) {
+    final j = menit ~/ 60;
+    final m = menit % 60;
+    if (j > 0 && m > 0) return '$j Jam $m Menit';
+    if (j > 0) return '$j Jam';
+    return '$m Menit';
+  }
+
+  void _showPendingDialog({
+    required String title,
+    required IconData icon,
+    required Color color,
+    required String emptyText,
+    required List<Map<String, dynamic>> items,
+    required String Function(Map<String, dynamic>) titleOf,
+    required String Function(Map<String, dynamic>) subtitleOf,
+    required String Function(Map<String, dynamic>) detailOf,
+  }) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Row(
+          children: [
+            Icon(icon, color: color, size: 20),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '$title (${items.length})',
+                style:
+                    const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        ),
+        content: SizedBox(
+          width: double.maxFinite,
+          height: 400,
+          child: items.isEmpty
+              ? Center(
+                  child: Text(
+                    emptyText,
+                    style: const TextStyle(fontSize: 12, color: Colors.grey),
+                  ),
+                )
+              : ListView.separated(
+                  itemCount: items.length,
+                  separatorBuilder: (_, __) => const Divider(height: 1),
+                  itemBuilder: (context, index) {
+                    final row = items[index];
+                    return ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: CircleAvatar(
+                        radius: 14,
+                        backgroundColor: color.withValues(alpha: 0.12),
+                        child: Text(
+                          '${index + 1}',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: color,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                      title: Text(
+                        titleOf(row),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      subtitle: Text(
+                        '${subtitleOf(row)}\n${detailOf(row)}',
+                        style: TextStyle(fontSize: 11, color: Colors.grey[600]),
+                      ),
+                      isThreeLine: true,
+                    );
+                  },
+                ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Tutup', style: TextStyle(fontSize: 12)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showPendingCutiDialog() {
+    _showPendingDialog(
+      title: 'Cuti/Izin Pending',
+      icon: Icons.pending_actions_outlined,
+      color: Colors.orange,
+      emptyText: 'Tidak ada pengajuan Cuti/Izin yang pending.',
+      items: _pendingCutiList,
+      titleOf: (r) => _empNameMap[r['employee_id'].toString()] ?? 'Karyawan',
+      subtitleOf: (r) =>
+          '${r['leave_type'] ?? 'Cuti'}  |  ${_teksTanggalCutiPending(r)}',
+      detailOf: (r) => 'Alasan: ${(r['reason'] ?? '-').toString()}',
+    );
+  }
+
+  void _showPendingLemburDialog() {
+    _showPendingDialog(
+      title: 'Lembur Pending',
+      icon: Icons.timer_outlined,
+      color: Colors.purple,
+      emptyText: 'Tidak ada pengajuan Lembur yang pending.',
+      items: _pendingLemburList,
+      titleOf: (r) => _empNameMap[r['employee_id'].toString()] ?? 'Karyawan',
+      subtitleOf: (r) =>
+          '${_fmtTglPendek(r['start_time'])}  |  ${_fmtJamLembur(r['start_time'])} - ${_fmtJamLembur(r['end_time'])}  |  ${_teksDurasi(_menitLemburPending(r))}',
+      detailOf: (r) {
+        final note = (r['notes'] ?? r['reason'] ?? '-').toString().trim();
+        return 'Catatan: ${note.isEmpty ? '-' : note}';
+      },
     );
   }
 
@@ -513,9 +749,11 @@ class _AdminPageState extends State<AdminPage> {
                 Colors.red,
                 onTap: _showTidakHadirDialog),
             _buildStatCard('Cuti / Izin Pending', _totalPendingCuti.toString(),
-                Icons.pending_actions_outlined, Colors.orange),
+                Icons.pending_actions_outlined, Colors.orange,
+                onTap: _showPendingCutiDialog),
             _buildStatCard('Lembur Pending', _totalPendingLembur.toString(),
-                Icons.timer_outlined, Colors.purple),
+                Icons.timer_outlined, Colors.purple,
+                onTap: _showPendingLemburDialog),
           ],
         ),
       ),

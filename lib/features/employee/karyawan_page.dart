@@ -70,6 +70,16 @@ Widget _formTitle(String text, IconData icon) => Row(
 // ============================================================================
 // --- 1. CLASS UTAMA (KARYAWAN PAGE DENGAN GOJEK STYLE BOTTOM NAV) ---
 // ============================================================================
+// Tinggi menu bawah (floating) & ruang kosong yang perlu disisakan di bawah
+// konten scroll agar baris terakhir tidak tertutup menu.
+const double _kTinggiMenuBawah = 58;
+
+double _ruangMenuBawah(BuildContext context) {
+  final inset = MediaQuery.of(context).viewPadding.bottom;
+  // bar + margin bawah (min 8 / inset sistem) + padding 4 + jarak aman 16
+  return _kTinggiMenuBawah + 4 + (inset > 8 ? inset : 8) + 16;
+}
+
 class KaryawanPage extends StatefulWidget {
   @override
   _KaryawanPageState createState() => _KaryawanPageState();
@@ -211,7 +221,7 @@ class _KaryawanPageState extends State<KaryawanPage>
   // =========================================================================
   Widget _buildGlassBottomNav(
       List<Map<String, dynamic>> items, int currentIndex) {
-    const double barHeight = 66;
+    const double barHeight = _kTinggiMenuBawah;
     const double radius = 34;
     final int count = items.length;
     final Color activeColor = Colors.blue.shade900;
@@ -290,7 +300,7 @@ class _KaryawanPageState extends State<KaryawanPage>
                               children: [
                                 Icon(
                                   item['icon'],
-                                  size: 25,
+                                  size: 24,
                                   color:
                                       isSelected ? activeColor : inactiveColor,
                                 ),
@@ -1215,7 +1225,7 @@ class _AbsensiKaryawanTabState extends State<AbsensiKaryawanTab> {
             return const Center(child: Text("Belum ada riwayat absensi"));
 
           return ListView.builder(
-            padding: const EdgeInsets.all(16),
+            padding: EdgeInsets.fromLTRB(16, 16, 16, _ruangMenuBawah(context)),
             itemCount: snapshot.data!.length,
             itemBuilder: (context, i) {
               final row = snapshot.data![i];
@@ -2494,7 +2504,7 @@ class _RiwayatCutiListState extends State<RiwayatCutiList> {
       return const Center(child: Text("Belum ada riwayat cuti"));
 
     return ListView.builder(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: EdgeInsets.fromLTRB(16, 8, 16, _ruangMenuBawah(context)),
       itemCount: _riwayatList.length,
       itemBuilder: (context, index) {
         final row = _riwayatList[index];
@@ -3998,8 +4008,8 @@ class _RiwayatLemburListState extends State<RiwayatLemburList> {
               : _riwayatList.isEmpty
                   ? const Center(child: Text("Belum ada riwayat lembur"))
                   : ListView.builder(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 8),
+                      padding: EdgeInsets.fromLTRB(
+                          16, 8, 16, _ruangMenuBawah(context)),
                       itemCount: _riwayatList.length,
                       itemBuilder: (context, index) {
                         final row = _riwayatList[index];
@@ -4395,7 +4405,7 @@ class _ManagerApprovalTabState extends State<ManagerApprovalTab> {
 
         final list = snapshot.data!.take(30).toList();
         return ListView.builder(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          padding: EdgeInsets.fromLTRB(16, 8, 16, _ruangMenuBawah(context)),
           itemCount: list.length,
           itemBuilder: (context, index) {
             final row = list[index];
@@ -4523,7 +4533,7 @@ class _ManagerApprovalTabState extends State<ManagerApprovalTab> {
 
         final listLembur = snapshot.data!.take(15).toList();
         return ListView.builder(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          padding: EdgeInsets.fromLTRB(16, 8, 16, _ruangMenuBawah(context)),
           itemCount: listLembur.length,
           itemBuilder: (context, index) {
             final row = listLembur[index];
@@ -5263,8 +5273,8 @@ class _ProfilKaryawanTabState extends State<ProfilKaryawanTab> {
             Expanded(
               child: SingleChildScrollView(
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 16.0, vertical: 8.0),
+                  padding:
+                      EdgeInsets.fromLTRB(16, 8, 16, _ruangMenuBawah(context)),
                   child: Column(
                     children: [
                       Card(
