@@ -265,7 +265,8 @@ class _KaryawanPageState extends State<KaryawanPage>
                           padding: const EdgeInsets.all(5),
                           child: DecoratedBox(
                             decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.35),
+                              color: const Color(0xFFD6EBFF).withValues(
+                                  alpha: 0.9), // biru muda ala Telegram
                               borderRadius: BorderRadius.circular(radius - 5),
                             ),
                           ),
@@ -1416,6 +1417,50 @@ String _formatDaftarTanggalCuti(List<DateTime> dates) {
   return teks;
 }
 
+// Jenis yang catatan tanggalnya memakai format "N hari <tanggal>" (tanpa "s/d").
+bool _pakaiFormatJumlahHari(String? jenis) {
+  return jenis == 'Izin Pribadi' ||
+      jenis == 'Izin Sakit' ||
+      jenis == 'Dinas Luar' ||
+      jenis == 'Cuti Khusus (Menikah, Kedukaan & Lahiran)';
+}
+
+// Format rentang berurutan: "1 hari 28 Desember 2026",
+// "2 hari 28 & 29 Desember 2026", "3 hari 28, 29 & 30 Desember 2026".
+String _formatRentangJumlahHari(DateTime start, DateTime end,
+    {bool denganJumlah = true}) {
+  final awal = DateTime(start.year, start.month, start.day);
+  final akhir = DateTime(end.year, end.month, end.day);
+  final dates = <DateTime>[];
+  DateTime cur = awal;
+  while (!cur.isAfter(akhir)) {
+    dates.add(cur);
+    cur = DateTime(cur.year, cur.month, cur.day + 1);
+  }
+  if (dates.isEmpty) dates.add(awal);
+  final teks = _formatDaftarTanggalCuti(dates);
+  return denganJumlah ? '${dates.length} hari $teks' : teks;
+}
+
+// Teks tanggal untuk riwayat pengajuan (karyawan & approval).
+String _teksTanggalPengajuan(
+    Map<String, dynamic> row, String Function(String?) formatTanggal) {
+  final jenis = row['leave_type']?.toString();
+  if (jenis == 'Cuti Tahunan' &&
+      row['leave_dates'] is List &&
+      (row['leave_dates'] as List).isNotEmpty) {
+    return _formatDaftarTanggalCuti(_tanggalCutiDariRow(row));
+  }
+  if (_pakaiFormatJumlahHari(jenis)) {
+    final st = DateTime.tryParse(row['start_date']?.toString() ?? '');
+    final en = DateTime.tryParse(row['end_date']?.toString() ?? '');
+    if (st != null && en != null) {
+      return _formatRentangJumlahHari(st, en, denganJumlah: false);
+    }
+  }
+  return "${formatTanggal(row['start_date']?.toString())} s/d ${formatTanggal(row['end_date']?.toString())}";
+}
+
 // Mode popup kalender cuti (layout sama untuk semua jenis cuti):
 //  banyak  : Cuti Tahunan   -> pilih tanggal satu per satu (Sabtu/Minggu/tgl merah dikunci)
 //  satu    : Cuti Melahirkan -> pilih tanggal mulai, tanggal selesai otomatis 3 bulan
@@ -1599,7 +1644,7 @@ class _MultiDatePickerDialogState extends State<_MultiDatePickerDialog> {
         if (_akhir == null) {
           return 'Mulai ${fmt.format(_awal!)} - ketuk tanggal selesai';
         }
-        return '${fmt.format(_awal!)} s/d ${fmt.format(_akhir!)}';
+        return _formatRentangJumlahHari(_awal!, _akhir!);
     }
   }
 
@@ -2303,7 +2348,10 @@ class _CutiKaryawanTabState extends State<CutiKaryawanTab> {
                                   ? (_selectedLeaveType == 'Cuti Melahirkan'
                                       ? "Pilih Tanggal Mulai"
                                       : "Pilih Rentang Tanggal")
-                                  : "${DateFormat('dd-MM-yyyy').format(_dateRange!.start)} s/d ${DateFormat('dd-MM-yyyy').format(_dateRange!.end)}",
+                                  : _pakaiFormatJumlahHari(_selectedLeaveType)
+                                      ? _formatRentangJumlahHari(
+                                          _dateRange!.start, _dateRange!.end)
+                                      : "${DateFormat('dd-MM-yyyy').format(_dateRange!.start)} s/d ${DateFormat('dd-MM-yyyy').format(_dateRange!.end)}",
                         ),
                         style: _formOutlinedStyle(),
                       ),
@@ -2475,12 +2523,7 @@ class _RiwayatCutiListState extends State<RiwayatCutiList> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const SizedBox(height: 4),
-                Text(
-                    (row['leave_type'] == 'Cuti Tahunan' &&
-                            row['leave_dates'] is List &&
-                            (row['leave_dates'] as List).isNotEmpty)
-                        ? _formatDaftarTanggalCuti(_tanggalCutiDariRow(row))
-                        : "${_formatTanggalCantik(row['start_date'])} s/d ${_formatTanggalCantik(row['end_date'])}",
+                Text(_teksTanggalPengajuan(row, _formatTanggalCantik),
                     style: const TextStyle(
                         fontSize: 11, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 2),
@@ -4388,12 +4431,7 @@ class _ManagerApprovalTabState extends State<ManagerApprovalTab> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const SizedBox(height: 6),
-                    Text(
-                        (row['leave_type'] == 'Cuti Tahunan' &&
-                                row['leave_dates'] is List &&
-                                (row['leave_dates'] as List).isNotEmpty)
-                            ? _formatDaftarTanggalCuti(_tanggalCutiDariRow(row))
-                            : "${_formatTanggalCantik(row['start_date'])} s/d ${_formatTanggalCantik(row['end_date'])}",
+                    Text(_teksTanggalPengajuan(row, _formatTanggalCantik),
                         style: const TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,

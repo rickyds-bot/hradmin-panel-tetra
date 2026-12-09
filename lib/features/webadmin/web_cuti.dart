@@ -133,8 +133,28 @@ Future<int> _hitungHariCutiDariDaftar(List<DateTime> dates) async {
 // selain itu "dd-MM-yyyy s/d dd-MM-yyyy".
 String _teksTanggalCuti(Map item, String Function(String?) fmtRange) {
   final dates = _parseLeaveDates(item['leave_dates']);
-  if (item['leave_type'] == 'Cuti Tahunan' && dates.isNotEmpty) {
+  final jenis = item['leave_type']?.toString();
+  if (jenis == 'Cuti Tahunan' && dates.isNotEmpty) {
     return _formatDaftarTanggalCuti(dates);
+  }
+  // Izin Pribadi, Izin Sakit, Dinas Luar & Cuti Khusus: tanpa "s/d",
+  // contoh "28 Desember 2026" / "28 & 29 Desember 2026" / "28, 29 & 30 Desember 2026"
+  if (jenis == 'Izin Pribadi' ||
+      jenis == 'Izin Sakit' ||
+      jenis == 'Dinas Luar' ||
+      jenis == 'Cuti Khusus (Menikah, Kedukaan & Lahiran)') {
+    final st = DateTime.tryParse(item['start_date']?.toString() ?? '');
+    final en = DateTime.tryParse(item['end_date']?.toString() ?? '');
+    if (st != null && en != null) {
+      final daftar = <DateTime>[];
+      DateTime cur = DateTime(st.year, st.month, st.day);
+      final akhir = DateTime(en.year, en.month, en.day);
+      while (!cur.isAfter(akhir)) {
+        daftar.add(cur);
+        cur = DateTime(cur.year, cur.month, cur.day + 1);
+      }
+      if (daftar.isNotEmpty) return _formatDaftarTanggalCuti(daftar);
+    }
   }
   return '${fmtRange(item['start_date']?.toString())} s/d ${fmtRange(item['end_date']?.toString())}';
 }
