@@ -968,7 +968,67 @@ class _WebDashboardContentState extends State<WebDashboardContent> {
       }
       if (out.isNotEmpty) return out.join(', ');
     }
+    // Izin Pribadi, Izin Sakit, Dinas Luar & Cuti Khusus: tanpa "s/d",
+    // contoh "28 Desember 2026" / "28 & 29 Desember 2026" / "28, 29 & 30 Desember 2026"
+    final jenis = row['leave_type']?.toString();
+    if (jenis == 'Izin Pribadi' ||
+        jenis == 'Izin Sakit' ||
+        jenis == 'Dinas Luar' ||
+        jenis == 'Cuti Khusus (Menikah, Kedukaan & Lahiran)') {
+      final st = DateTime.tryParse(row['start_date']?.toString() ?? '');
+      final en = DateTime.tryParse(row['end_date']?.toString() ?? '');
+      if (st != null && en != null) {
+        final daftar = <DateTime>[];
+        DateTime cur = DateTime(st.year, st.month, st.day);
+        final akhir = DateTime(en.year, en.month, en.day);
+        while (!cur.isAfter(akhir)) {
+          daftar.add(cur);
+          cur = DateTime(cur.year, cur.month, cur.day + 1);
+        }
+        if (daftar.isNotEmpty) return _formatDaftarTanggalIzin(daftar);
+      }
+    }
     return '${_fmtTglPendek(row['start_date'])} s/d ${_fmtTglPendek(row['end_date'])}';
+  }
+
+  // "28 Desember 2026" / "28 & 29 Desember 2026" / "28, 29 & 30 Desember 2026".
+  // Bulan hanya ditulis di tanggal terakhir tiap bulan; lintas tahun -> tahun per bulan.
+  String _formatDaftarTanggalIzin(List<DateTime> dates) {
+    const bulan = [
+      'Januari',
+      'Februari',
+      'Maret',
+      'April',
+      'Mei',
+      'Juni',
+      'Juli',
+      'Agustus',
+      'September',
+      'Oktober',
+      'November',
+      'Desember'
+    ];
+    if (dates.isEmpty) return '-';
+    final sorted = [...dates]..sort();
+    final lintasTahun = sorted.any((d) => d.year != sorted.first.year);
+    final tokens = <String>[];
+    for (int i = 0; i < sorted.length; i++) {
+      final d = sorted[i];
+      final akhirBulan = i == sorted.length - 1 ||
+          sorted[i + 1].month != d.month ||
+          sorted[i + 1].year != d.year;
+      if (akhirBulan) {
+        tokens.add(
+            '${d.day} ${bulan[d.month - 1]}${lintasTahun ? ' ${d.year}' : ''}');
+      } else {
+        tokens.add('${d.day}');
+      }
+    }
+    String teks = tokens.length == 1
+        ? tokens.first
+        : '${tokens.sublist(0, tokens.length - 1).join(', ')} & ${tokens.last}';
+    if (!lintasTahun) teks = '$teks ${sorted.first.year}';
+    return teks;
   }
 
   String _fmtJamLembur(dynamic raw) {

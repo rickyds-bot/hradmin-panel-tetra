@@ -2097,10 +2097,34 @@ class __RequestListWidgetState extends State<_RequestListWidget> {
 
                     if (widget.tableName == 'leave_requests') {
                       final tglPilihan = _parseLeaveDates(row['leave_dates']);
+                      final jenisCuti = row['leave_type']?.toString();
+                      // Izin Pribadi, Izin Sakit, Dinas Luar & Cuti Khusus:
+                      // tanpa "s/d", contoh "28 & 29 Desember 2026"
+                      List<DateTime> tglBerurutan = [];
+                      if (jenisCuti == 'Izin Pribadi' ||
+                          jenisCuti == 'Izin Sakit' ||
+                          jenisCuti == 'Dinas Luar' ||
+                          jenisCuti ==
+                              'Cuti Khusus (Menikah, Kedukaan & Lahiran)') {
+                        final st = DateTime.tryParse(
+                            row['start_date']?.toString() ?? '');
+                        final en = DateTime.tryParse(
+                            row['end_date']?.toString() ?? '');
+                        if (st != null && en != null) {
+                          DateTime cur = DateTime(st.year, st.month, st.day);
+                          final akhir = DateTime(en.year, en.month, en.day);
+                          while (!cur.isAfter(akhir)) {
+                            tglBerurutan.add(cur);
+                            cur = DateTime(cur.year, cur.month, cur.day + 1);
+                          }
+                        }
+                      }
                       infoUtama = (row['leave_type'] == 'Cuti Tahunan' &&
                               tglPilihan.isNotEmpty)
                           ? "${row['leave_type']} • ${_formatDaftarTanggalCuti(tglPilihan)}"
-                          : "${row['leave_type'] ?? 'Cuti'} • ${_formatTanggalCantik(row['start_date'])} s/d ${_formatTanggalCantik(row['end_date'])}";
+                          : tglBerurutan.isNotEmpty
+                              ? "${row['leave_type']} • ${_formatDaftarTanggalCuti(tglBerurutan)}"
+                              : "${row['leave_type'] ?? 'Cuti'} • ${_formatTanggalCantik(row['start_date'])} s/d ${_formatTanggalCantik(row['end_date'])}";
                       keterangan = "Alasan: ${row['reason'] ?? '-'}";
                     } else {
                       String tgl = _formatTanggalCantik(
