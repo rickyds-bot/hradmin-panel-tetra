@@ -223,9 +223,10 @@ class _KaryawanPageState extends State<KaryawanPage>
       List<Map<String, dynamic>> items, int currentIndex) {
     const double barHeight = _kTinggiMenuBawah;
     const double radius = 34;
+    const double tebalTepi = 1.5;
     final int count = items.length;
     final Color activeColor = Colors.blue.shade900;
-    final Color inactiveColor = Colors.grey.shade600;
+    final Color inactiveColor = const Color(0xFF5F6368);
 
     return SafeArea(
       top: false,
@@ -233,100 +234,160 @@ class _KaryawanPageState extends State<KaryawanPage>
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
         child: DecoratedBox(
-          // Shadow diletakkan di luar ClipRRect agar tidak terpotong
+          // Bayangan di luar ClipRRect agar tidak terpotong
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(radius),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.08),
-                blurRadius: 24,
-                offset: const Offset(0, 8),
+                color: Colors.black.withValues(alpha: 0.16),
+                blurRadius: 30,
+                offset: const Offset(0, 12),
               ),
             ],
           ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(radius),
             child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+              // Blur ringan (isi di belakang masih terbaca) + saturasi warna naik
+              filter: ImageFilter.compose(
+                outer: const ColorFilter.matrix(<double>[
+                  1.30, -0.15, -0.02, 0, 0, //
+                  -0.05, 1.20, -0.02, 0, 0, //
+                  -0.05, -0.15, 1.35, 0, 0, //
+                  0, 0, 0, 1, 0,
+                ]),
+                inner: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
+              ),
               child: Container(
                 height: barHeight,
+                padding: const EdgeInsets.all(tebalTepi),
+                // Tepi kaca: kilau terang di kiri-atas & kanan-bawah
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.18),
                   borderRadius: BorderRadius.circular(radius),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.55),
-                    width: 1,
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      Colors.white.withValues(alpha: 1.0),
+                      Colors.white.withValues(alpha: 0.28),
+                      Colors.white.withValues(alpha: 0.28),
+                      Colors.white.withValues(alpha: 0.85),
+                    ],
+                    stops: const [0.0, 0.30, 0.70, 1.0],
                   ),
                 ),
-                child: Stack(
-                  children: [
-                    // --- INDIKATOR PILL YANG BERGESER ---
-                    AnimatedAlign(
-                      duration: const Duration(milliseconds: 280),
-                      curve: Curves.easeOutCubic,
-                      alignment: Alignment(
-                        count <= 1 ? 0 : -1 + (2 * currentIndex / (count - 1)),
-                        0,
-                      ),
-                      child: FractionallySizedBox(
-                        widthFactor: 1 / count,
-                        heightFactor: 1,
-                        child: Padding(
-                          padding: const EdgeInsets.all(5),
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFD6EBFF).withValues(
-                                  alpha: 0.9), // biru muda ala Telegram
-                              borderRadius: BorderRadius.circular(radius - 5),
+                child: Container(
+                  // Isi kaca hampir bening, tebal tepi dibuat lewat border dalam
+                  foregroundDecoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(radius - tebalTepi),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.22),
+                      width: 3,
+                    ),
+                  ),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(radius - tebalTepi),
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.white.withValues(alpha: 0.34),
+                        Colors.white.withValues(alpha: 0.10),
+                      ],
+                    ),
+                  ),
+                  child: Stack(
+                    children: [
+                      // --- INDIKATOR TAB AKTIF (lensa kaca) ---
+                      AnimatedAlign(
+                        duration: const Duration(milliseconds: 320),
+                        curve: Curves.easeOutCubic,
+                        alignment: Alignment(
+                          count <= 1
+                              ? 0
+                              : -1 + (2 * currentIndex / (count - 1)),
+                          0,
+                        ),
+                        child: FractionallySizedBox(
+                          widthFactor: 1 / count,
+                          heightFactor: 1,
+                          child: Padding(
+                            padding: const EdgeInsets.all(4),
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(radius - 6),
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [
+                                    const Color(0xFFE6EEF9)
+                                        .withValues(alpha: 0.80),
+                                    const Color(0xFFCBD8EA)
+                                        .withValues(alpha: 0.55),
+                                  ],
+                                ),
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.95),
+                                  width: 0.5,
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.10),
+                                    blurRadius: 12,
+                                    offset: const Offset(0, 4),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                    // --- ITEM TAB ---
-                    Row(
-                      children: List.generate(count, (index) {
-                        final bool isSelected = index == currentIndex;
-                        final item = items[index];
-                        return Expanded(
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(radius),
-                            splashColor: Colors.transparent,
-                            highlightColor: Colors.transparent,
-                            onTap: () =>
-                                setState(() => _currentMenuIndex = index),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(
-                                  item['icon'],
-                                  size: 24,
-                                  color:
-                                      isSelected ? activeColor : inactiveColor,
-                                ),
-                                const SizedBox(height: 3),
-                                Text(
-                                  item['label'],
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: isSelected
-                                        ? FontWeight.w700
-                                        : FontWeight.w500,
+                      // --- ITEM TAB ---
+                      Row(
+                        children: List.generate(count, (index) {
+                          final bool isSelected = index == currentIndex;
+                          final item = items[index];
+                          return Expanded(
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(radius),
+                              splashColor: Colors.transparent,
+                              highlightColor: Colors.transparent,
+                              onTap: () =>
+                                  setState(() => _currentMenuIndex = index),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(
+                                    item['icon'],
+                                    size: 24,
                                     color: isSelected
                                         ? activeColor
                                         : inactiveColor,
                                   ),
-                                ),
-                              ],
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    item['label'],
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: isSelected
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                      color: isSelected
+                                          ? activeColor
+                                          : inactiveColor,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                        );
-                      }),
-                    ),
-                  ],
+                          );
+                        }),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
