@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'sticky_header_table.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -323,7 +324,8 @@ class _WebPemberitahuanPageState extends State<WebPemberitahuanPage> {
                                         SizedBox(
                                           width: 250,
                                           child: Text(
-                                            item['content'] ?? '-',
+                                            _plainText(item['content']),
+                                            maxLines: 2,
                                             overflow: TextOverflow.ellipsis,
                                           ),
                                         ),
@@ -417,9 +419,25 @@ class _WebPemberitahuanPageState extends State<WebPemberitahuanPage> {
   }
 }
 
+Color _priorityColor(String? p) {
+  switch (p?.toLowerCase()) {
+    case 'penting':
+      return Colors.orange;
+    case 'darurat':
+      return Colors.red;
+    default:
+      return Colors.blue;
+  }
+}
+
+/// Hilangkan tag format (<b>, <i>, <u>) untuk tampilan ringkas di tabel.
+String _plainText(String? s) {
+  if (s == null || s.isEmpty) return '-';
+  return s.replaceAll(RegExp(r'<[^>]*>'), '').replaceAll('\n', ' ').trim();
+}
+
 class AddAnnouncementDialog extends StatefulWidget {
-  final Map<String, dynamic>?
-      announcementData; // TAMBAHAN: Untuk menampung data edit
+  final Map<String, dynamic>? announcementData; // data untuk mode edit
   final VoidCallback onSuccess;
 
   const AddAnnouncementDialog(
@@ -431,83 +449,225 @@ class AddAnnouncementDialog extends StatefulWidget {
 
 class _AddAnnouncementDialogState extends State<AddAnnouncementDialog> {
   final _formKey = GlobalKey<FormState>();
-  bool _isSaving = false;
   final _titleCtrl = TextEditingController();
   final _contentCtrl = TextEditingController();
+  final _contentFocus = FocusNode();
+
+  bool _isSaving = false;
+  bool _preview = false; // false = mode tulis, true = pratinjau
   String _priority = 'info';
   bool _isActive = true;
   final List<String> _priorityList = ['info', 'penting', 'darurat'];
 
+  static const int _maxContent = 2000;
+
   @override
   void initState() {
     super.initState();
-    // Jika ada data yang dilempar (Mode Edit), isi kolom-kolomnya
-    if (widget.announcementData != null) {
-      _titleCtrl.text = widget.announcementData!['title'] ?? '';
-      _contentCtrl.text = widget.announcementData!['content'] ?? '';
-      _priority = widget.announcementData!['priority'] ?? 'info';
-      _isActive = widget.announcementData!['is_active'] ?? true;
+    final d = widget.announcementData;
+    if (d != null) {
+      _titleCtrl.text = d['title'] ?? '';
+      _contentCtrl.text = d['content'] ?? '';
+      _priority = d['priority'] ?? 'info';
+      _isActive = d['is_active'] ?? true;
     }
+    _contentFocus.addListener(() {
+      if (mounted) setState(() {}); // update warna border editor saat fokus
+    });
   }
 
   @override
   void dispose() {
     _titleCtrl.dispose();
     _contentCtrl.dispose();
+    _contentFocus.dispose();
     super.dispose();
   }
 
-  // --- FUNGSI TAMBAHAN: Menyisipkan Format Teks HTML ---
-  void _insertFormat(String prefix, String suffix) {
-    final text = _contentCtrl.text;
-    final selection = _contentCtrl.selection;
+  // ---------------------------------------------------------------------------
+  // LOGIKA FORMAT TEKS
+  // ---------------------------------------------------------------------------
 
-    // Jika pengguna tidak menyeleksi teks apapun, tambahkan di akhir
-    if (selection.start == -1 || selection.end == -1) {
-      _contentCtrl.text = text + prefix + suffix;
-      _contentCtrl.selection = TextSelection.collapsed(
-        offset: _contentCtrl.text.length - suffix.length,
-      );
-      return;
+  TextSelection get _safeSelection {
+    final sel = _contentCtrl.selection;
+    if (!sel.isValid) {
+      return TextSelection.collapsed(offset: _contentCtrl.text.length);
     }
-
-    // Jika pengguna menyeleksi teks, apit teks tersebut
-    final selectedText = text.substring(selection.start, selection.end);
-    final newText = text.replaceRange(
-      selection.start,
-      selection.end,
-      '$prefix$selectedText$suffix',
-    );
-
-    _contentCtrl.value = TextEditingValue(
-      text: newText,
-      selection: TextSelection.collapsed(
-        offset: selection.start + prefix.length + selectedText.length,
-      ),
-    );
+    return sel;
   }
 
+  /// Bungkus teks terpilih dengan tag. Jika sudah terbungkus -> dilepas (toggle).
+  /// Tanpa seleksi, tag disisipkan di posisi kursor (bukan di akhir teks).
+  void _toggleWrap(String open, String close) {
+    final text = _contentCtrl.text;
+    final sel = _safeSelection;
+    final start = sel.start;
+    final end = sel.end;
+    final selected = text.substring(start, end);
+
+    final wrappedOutside = start >= open.length &&
+        end + close.length <= text.length &&
+        text.substring(start - open.length, start) == open &&
+        text.substring(end, end + close.length) == close;
+
+    final wrappedInside = selected.length >= open.length + close.length &&
+        selected.startsWith(open) &&
+        selected.endsWith(close);
+
+    if (wrappedOutside) {
+      _contentCtrl.value = TextEditingValue(
+        text: text.replaceRange(
+            start - open.length, end + close.length, selected),
+        selection: TextSelection(
+          baseOffset: start - open.length,
+          extentOffset: start - open.length + selected.length,
+        ),
+      );
+    } else if (wrappedInside) {
+      final inner =
+          selected.substring(open.length, selected.length - close.length);
+      _contentCtrl.value = TextEditingValue(
+        text: text.replaceRange(start, end, inner),
+        selection: TextSelection(
+            baseOffset: start, extentOffset: start + inner.length),
+      );
+    } else {
+      _contentCtrl.value = TextEditingValue(
+        text: text.replaceRange(start, end, '$open$selected$close'),
+        selection: selected.isEmpty
+            ? TextSelection.collapsed(offset: start + open.length)
+            : TextSelection(
+                baseOffset: start + open.length,
+                extentOffset: start + open.length + selected.length,
+              ),
+      );
+    }
+    _contentFocus.requestFocus();
+  }
+
+  /// Daftar poin ("• ") atau bernomor ("1. ") untuk baris yang terpilih. Toggle.
+  void _toggleList({required bool ordered}) {
+    final text = _contentCtrl.text;
+    final sel = _safeSelection;
+
+    final lineStart =
+        sel.start == 0 ? 0 : text.lastIndexOf('\n', sel.start - 1) + 1;
+    int lineEnd = text.indexOf('\n', sel.end);
+    if (lineEnd == -1) lineEnd = text.length;
+
+    final lines = text.substring(lineStart, lineEnd).split('\n');
+    final bulletRe = RegExp(r'^(• |\d+\. )');
+    final allListed = lines.every((l) => bulletRe.hasMatch(l));
+
+    final result = <String>[];
+    for (int i = 0; i < lines.length; i++) {
+      if (allListed) {
+        result.add(lines[i].replaceFirst(bulletRe, ''));
+      } else {
+        final clean = lines[i].replaceFirst(bulletRe, '');
+        result.add(ordered ? '${i + 1}. $clean' : '• $clean');
+      }
+    }
+    final replaced = result.join('\n');
+
+    _contentCtrl.value = TextEditingValue(
+      text: text.replaceRange(lineStart, lineEnd, replaced),
+      selection: TextSelection(
+        baseOffset: lineStart,
+        extentOffset: lineStart + replaced.length,
+      ),
+    );
+    _contentFocus.requestFocus();
+  }
+
+  /// Hapus semua tag <b>, <i>, <u> dari seleksi (atau seluruh teks bila tidak ada seleksi).
+  void _clearFormat() {
+    final text = _contentCtrl.text;
+    final sel = _safeSelection;
+    final tagRe = RegExp(r'</?(b|i|u)>', caseSensitive: false);
+
+    if (sel.isCollapsed) {
+      _contentCtrl.value = TextEditingValue(
+        text: text.replaceAll(tagRe, ''),
+        selection: const TextSelection.collapsed(offset: 0),
+      );
+    } else {
+      final cleaned = text.substring(sel.start, sel.end).replaceAll(tagRe, '');
+      _contentCtrl.value = TextEditingValue(
+        text: text.replaceRange(sel.start, sel.end, cleaned),
+        selection: TextSelection(
+          baseOffset: sel.start,
+          extentOffset: sel.start + cleaned.length,
+        ),
+      );
+    }
+    _contentFocus.requestFocus();
+  }
+
+  /// Ubah teks bertag menjadi TextSpan untuk pratinjau.
+  InlineSpan _buildPreview(String text, TextStyle base) {
+    final spans = <InlineSpan>[];
+    bool b = false, i = false, u = false;
+    final re = RegExp(r'</?(b|i|u)>', caseSensitive: false);
+    int last = 0;
+
+    TextStyle current() => base.copyWith(
+          fontWeight: b ? FontWeight.bold : null,
+          fontStyle: i ? FontStyle.italic : null,
+          decoration: u ? TextDecoration.underline : null,
+        );
+
+    for (final m in re.allMatches(text)) {
+      if (m.start > last) {
+        spans.add(
+            TextSpan(text: text.substring(last, m.start), style: current()));
+      }
+      final closing = m.group(0)!.startsWith('</');
+      switch (m.group(1)!.toLowerCase()) {
+        case 'b':
+          b = !closing;
+          break;
+        case 'i':
+          i = !closing;
+          break;
+        case 'u':
+          u = !closing;
+          break;
+      }
+      last = m.end;
+    }
+    if (last < text.length) {
+      spans.add(TextSpan(text: text.substring(last), style: current()));
+    }
+    return TextSpan(children: spans);
+  }
+
+  // ---------------------------------------------------------------------------
+  // SIMPAN
+  // ---------------------------------------------------------------------------
+
   Future<void> _saveAnnouncement() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (!_formKey.currentState!.validate()) {
+      // Jika error ada di konten dan sedang pratinjau, kembali ke mode tulis
+      if (_preview) setState(() => _preview = false);
+      return;
+    }
     setState(() => _isSaving = true);
     try {
       final payload = {
-        'title': _titleCtrl.text,
-        'content': _contentCtrl.text,
+        'title': _titleCtrl.text.trim(),
+        'content': _contentCtrl.text.trim(),
         'priority': _priority,
         'is_active': _isActive,
       };
 
-      // Cek apakah ini mode Edit atau Tambah Baru
       if (widget.announcementData == null) {
-        // Mode Tambah Baru
         await Supabase.instance.client.from('announcements').insert(payload);
         await AppLogger.log(
           activity: 'Membuat pengumuman baru: "${_titleCtrl.text}"',
           module: 'Pemberitahuan',
         );
       } else {
-        // Mode Edit
         await Supabase.instance.client
             .from('announcements')
             .update(payload)
@@ -546,211 +706,494 @@ class _AddAnnouncementDialogState extends State<AddAnnouncementDialog> {
     }
   }
 
+  // ---------------------------------------------------------------------------
+  // WIDGET BANTU
+  // ---------------------------------------------------------------------------
+
+  InputDecoration _fieldDecoration(String label) {
+    return InputDecoration(
+      labelText: label,
+      labelStyle:
+          GoogleFonts.plusJakartaSans(color: Colors.black54, fontSize: 13),
+      filled: true,
+      fillColor: Colors.grey[50],
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: BorderSide(color: Colors.grey[300]!),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: BorderSide(color: Colors.grey[300]!),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: const BorderSide(color: Colors.blue, width: 1.5),
+      ),
+    );
+  }
+
+  Widget _toolButton(IconData icon, String tooltip, VoidCallback onTap) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(6),
+        onTap: _preview ? null : onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(6),
+          child: Icon(
+            icon,
+            size: 19,
+            color: _preview ? Colors.grey[400] : Colors.grey[800],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _toolDivider() => Container(
+        width: 1,
+        height: 18,
+        margin: const EdgeInsets.symmetric(horizontal: 6),
+        color: Colors.grey[300],
+      );
+
+  Widget _modeTab(String label, IconData icon, bool previewMode) {
+    final selected = _preview == previewMode;
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: () => setState(() => _preview = previewMode),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: selected ? Colors.white : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+          boxShadow: selected
+              ? [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.06),
+                    blurRadius: 4,
+                    offset: const Offset(0, 1),
+                  ),
+                ]
+              : null,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon,
+                size: 15, color: selected ? Colors.blue : Colors.grey[600]),
+            const SizedBox(width: 5),
+            Text(
+              label,
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 12,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                color: selected ? Colors.blue : Colors.grey[700],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEditor() {
+    final focused = _contentFocus.hasFocus && !_preview;
+    final baseStyle = GoogleFonts.plusJakartaSans(
+      fontSize: 13,
+      height: 1.5,
+      color: Colors.black87,
+    );
+
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 150),
+      decoration: BoxDecoration(
+        color: Colors.grey[50],
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: focused ? Colors.blue : Colors.grey[300]!,
+          width: focused ? 1.5 : 1,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // ---- Toolbar ----
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            decoration: BoxDecoration(
+              color: Colors.grey[100],
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(9)),
+              border: Border(bottom: BorderSide(color: Colors.grey[300]!)),
+            ),
+            child: Row(
+              children: [
+                _toolButton(Icons.format_bold, 'Tebal (Ctrl+B)',
+                    () => _toggleWrap('<b>', '</b>')),
+                _toolButton(Icons.format_italic, 'Miring (Ctrl+I)',
+                    () => _toggleWrap('<i>', '</i>')),
+                _toolButton(Icons.format_underline, 'Garis bawah (Ctrl+U)',
+                    () => _toggleWrap('<u>', '</u>')),
+                _toolDivider(),
+                _toolButton(Icons.format_list_bulleted, 'Daftar poin',
+                    () => _toggleList(ordered: false)),
+                _toolButton(Icons.format_list_numbered, 'Daftar bernomor',
+                    () => _toggleList(ordered: true)),
+                _toolDivider(),
+                _toolButton(Icons.format_clear, 'Hapus format', _clearFormat),
+                const Spacer(),
+                Container(
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    color: Colors.grey[200],
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _modeTab('Tulis', Icons.edit_outlined, false),
+                      _modeTab('Pratinjau', Icons.visibility_outlined, true),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // ---- Area tulis (tetap hidup saat pratinjau agar validator jalan) ----
+          Visibility(
+            visible: !_preview,
+            maintainState: true,
+            child: CallbackShortcuts(
+              bindings: {
+                for (final mod in [true, false])
+                  SingleActivator(LogicalKeyboardKey.keyB,
+                      control: !mod,
+                      meta: mod): () => _toggleWrap('<b>', '</b>'),
+                for (final mod in [true, false])
+                  SingleActivator(LogicalKeyboardKey.keyI,
+                      control: !mod,
+                      meta: mod): () => _toggleWrap('<i>', '</i>'),
+                for (final mod in [true, false])
+                  SingleActivator(LogicalKeyboardKey.keyU,
+                      control: !mod,
+                      meta: mod): () => _toggleWrap('<u>', '</u>'),
+              },
+              child: TextFormField(
+                controller: _contentCtrl,
+                focusNode: _contentFocus,
+                minLines: 6,
+                maxLines: 10,
+                maxLength: _maxContent,
+                buildCounter: (_,
+                        {required currentLength,
+                        required isFocused,
+                        maxLength}) =>
+                    null,
+                style: baseStyle,
+                decoration: InputDecoration(
+                  hintText: 'Ketik isi pengumuman di sini...',
+                  hintStyle: GoogleFonts.plusJakartaSans(
+                    color: Colors.black45,
+                    fontSize: 13,
+                  ),
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  errorBorder: InputBorder.none,
+                  focusedErrorBorder: InputBorder.none,
+                  filled: false,
+                  contentPadding: const EdgeInsets.all(14),
+                ),
+                validator: (val) => val == null || val.trim().isEmpty
+                    ? 'Isi pengumuman wajib diisi'
+                    : null,
+              ),
+            ),
+          ),
+
+          // ---- Pratinjau ----
+          if (_preview)
+            ValueListenableBuilder<TextEditingValue>(
+              valueListenable: _contentCtrl,
+              builder: (context, value, _) {
+                return Container(
+                  constraints: const BoxConstraints(minHeight: 150),
+                  padding: const EdgeInsets.all(14),
+                  alignment: Alignment.topLeft,
+                  child: value.text.trim().isEmpty
+                      ? Text(
+                          'Belum ada isi untuk dipratinjau.',
+                          style: baseStyle.copyWith(color: Colors.black45),
+                        )
+                      : Text.rich(_buildPreview(value.text, baseStyle)),
+                );
+              },
+            ),
+
+          // ---- Footer editor ----
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: Colors.grey[200]!)),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.keyboard_outlined,
+                    size: 14, color: Colors.grey[500]),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Blok teks lalu pilih format, atau Ctrl+B / I / U',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 11,
+                      color: Colors.grey[600],
+                    ),
+                  ),
+                ),
+                ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: _contentCtrl,
+                  builder: (context, value, _) => Text(
+                    '${value.text.length}/$_maxContent',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 11,
+                      color: value.text.length > _maxContent * 0.9
+                          ? Colors.red
+                          : Colors.grey[600],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPrioritySelector() {
+    IconData iconFor(String p) {
+      switch (p) {
+        case 'penting':
+          return Icons.priority_high_rounded;
+        case 'darurat':
+          return Icons.warning_amber_rounded;
+        default:
+          return Icons.info_outline_rounded;
+      }
+    }
+
+    return Row(
+      children: _priorityList.map((p) {
+        final selected = _priority == p;
+        final color = _priorityColor(p);
+        return Padding(
+          padding: const EdgeInsets.only(right: 10),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(20),
+            onTap: () => setState(() => _priority = p),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+              decoration: BoxDecoration(
+                color: selected ? color.withOpacity(0.12) : Colors.white,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: selected ? color : Colors.grey[300]!,
+                  width: selected ? 1.5 : 1,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(iconFor(p),
+                      size: 16, color: selected ? color : Colors.grey[500]),
+                  const SizedBox(width: 6),
+                  Text(
+                    p.toUpperCase(),
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 12,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                      color: selected ? color : Colors.grey[700],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      }).toList(),
+    );
+  }
+
+  Widget _label(String text) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Text(
+          text,
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: Colors.grey[700],
+          ),
+        ),
+      );
+
+  // ---------------------------------------------------------------------------
+  // BUILD
+  // ---------------------------------------------------------------------------
+
   @override
   Widget build(BuildContext context) {
     final bool isEdit = widget.announcementData != null;
+    final Color accent = isEdit ? Colors.orange : Colors.blue;
 
     return Dialog(
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.transparent,
+      insetPadding: const EdgeInsets.all(24),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: Container(
-        constraints: const BoxConstraints(maxWidth: 600),
-        padding: const EdgeInsets.all(28),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 660),
         child: Form(
           key: _formKey,
-          // --- TAMBAHKAN SingleChildScrollView DI SINI ---
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // ---- Header ----
+              Padding(
+                padding: const EdgeInsets.fromLTRB(28, 24, 20, 16),
+                child: Row(
                   children: [
                     Container(
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: isEdit ? Colors.orange[50] : Colors.blue[50],
-                        borderRadius: BorderRadius.circular(8),
+                        color: accent.withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(10),
                       ),
                       child: Icon(
                         isEdit ? Icons.edit_note : Icons.campaign,
-                        color: isEdit ? Colors.orange : Colors.blue,
+                        color: accent,
                         size: 24,
                       ),
                     ),
-                    const SizedBox(width: 16),
-                    Text(
-                      isEdit ? 'Edit Pengumuman' : 'Buat Pengumuman Baru',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Text(
+                        isEdit ? 'Edit Pengumuman' : 'Buat Pengumuman Baru',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: const Color(0xFF1E293B),
+                        ),
                       ),
+                    ),
+                    IconButton(
+                      tooltip: 'Tutup',
+                      icon: const Icon(Icons.close, size: 20),
+                      onPressed:
+                          _isSaving ? null : () => Navigator.of(context).pop(),
                     ),
                   ],
                 ),
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 16),
-                  child: Divider(),
-                ),
-                TextFormField(
-                  controller: _titleCtrl,
-                  style: GoogleFonts.plusJakartaSans(fontSize: 13),
-                  decoration: InputDecoration(
-                    labelText: 'Judul Pengumuman',
-                    labelStyle: GoogleFonts.plusJakartaSans(
-                      color: Colors.black54,
-                      fontSize: 13,
-                    ),
-                    filled: true,
-                    fillColor: Colors.grey[50],
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8),
-                      borderSide: BorderSide(color: Colors.grey[300]!),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8),
-                      borderSide: BorderSide(color: Colors.grey[300]!),
-                    ),
-                  ),
-                  validator: (val) =>
-                      val == null || val.isEmpty ? 'Judul wajib diisi' : null,
-                ),
-                const SizedBox(height: 16),
+              ),
+              const Divider(height: 1),
 
-                // --- TAMBAHAN: Toolbar Format Teks ---
-                Container(
-                  decoration: BoxDecoration(
-                    color: Colors.grey[100],
-                    borderRadius: const BorderRadius.only(
-                      topLeft: Radius.circular(8),
-                      topRight: Radius.circular(8),
-                    ),
-                    border: Border.all(color: Colors.grey[300]!),
-                  ),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  child: Row(
+              // ---- Isi form (scrollable) ----
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(28, 20, 28, 20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      IconButton(
-                        icon: const Icon(Icons.format_bold, size: 20),
-                        tooltip: 'Tebal (Bold)',
-                        onPressed: () => _insertFormat('<b>', '</b>'),
+                      TextFormField(
+                        controller: _titleCtrl,
+                        maxLength: 100,
+                        textInputAction: TextInputAction.next,
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        decoration: _fieldDecoration('Judul Pengumuman'),
+                        validator: (val) => val == null || val.trim().isEmpty
+                            ? 'Judul wajib diisi'
+                            : null,
                       ),
-                      IconButton(
-                        icon: const Icon(Icons.format_italic, size: 20),
-                        tooltip: 'Miring (Italic)',
-                        onPressed: () => _insertFormat('<i>', '</i>'),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.format_underline, size: 20),
-                        tooltip: 'Garis Bawah (Underline)',
-                        onPressed: () => _insertFormat('<u>', '</u>'),
+                      const SizedBox(height: 8),
+                      _label('Isi Pengumuman'),
+                      _buildEditor(),
+                      const SizedBox(height: 20),
+                      _label('Prioritas'),
+                      _buildPrioritySelector(),
+                      const SizedBox(height: 20),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.grey[50],
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: Colors.grey[300]!),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Status Aktif',
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'Pengumuman aktif akan tampil di aplikasi karyawan',
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 12,
+                                      color: Colors.grey[600],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Switch(
+                              value: _isActive,
+                              activeColor: Colors.blue,
+                              onChanged: (val) =>
+                                  setState(() => _isActive = val),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
                 ),
-                // Field Konten
-                TextFormField(
-                  controller: _contentCtrl,
-                  maxLines: 5,
-                  style: GoogleFonts.plusJakartaSans(fontSize: 13),
-                  decoration: InputDecoration(
-                    hintText: 'Ketik isi pengumuman di sini...',
-                    hintStyle: GoogleFonts.plusJakartaSans(
-                      color: Colors.black54,
-                      fontSize: 13,
-                    ),
-                    filled: true,
-                    fillColor: Colors.grey[50],
-                    alignLabelWithHint: true,
-                    border: const OutlineInputBorder(
-                      borderRadius: BorderRadius.only(
-                        bottomLeft: Radius.circular(8),
-                        bottomRight: Radius.circular(8),
-                      ),
-                      borderSide: BorderSide(
-                          color: Colors.grey, width: 0.5), // Match border
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: const BorderRadius.only(
-                        bottomLeft: Radius.circular(8),
-                        bottomRight: Radius.circular(8),
-                      ),
-                      borderSide: BorderSide(color: Colors.grey[300]!),
-                    ),
-                  ),
-                  validator: (val) =>
-                      val == null || val.isEmpty ? 'Konten wajib diisi' : null,
-                ),
+              ),
 
-                const SizedBox(height: 16),
-                DropdownButtonFormField<String>(
-                  value: _priority,
-                  items: _priorityList
-                      .map(
-                        (e) => DropdownMenuItem(
-                          value: e,
-                          child: Text(
-                            e.toUpperCase(),
-                            style: GoogleFonts.plusJakartaSans(fontSize: 13),
-                          ),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: (val) => setState(() => _priority = val ?? 'info'),
-                  decoration: InputDecoration(
-                    labelText: 'Prioritas',
-                    labelStyle: GoogleFonts.plusJakartaSans(
-                      color: Colors.black54,
-                      fontSize: 13,
-                    ),
-                    filled: true,
-                    fillColor: Colors.grey[50],
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8),
-                      borderSide: BorderSide(color: Colors.grey[300]!),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8),
-                      borderSide: BorderSide(color: Colors.grey[300]!),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                SwitchListTile(
-                  title: Text(
-                    'Status Aktif',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontWeight: FontWeight.w500,
-                      fontSize: 13,
-                    ),
-                  ),
-                  subtitle: Text(
-                    'Pengumuman aktif akan tampil di aplikasi karyawan',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 12,
-                      color: Colors.grey[600],
-                    ),
-                  ),
-                  value: _isActive,
-                  onChanged: (val) => setState(() => _isActive = val),
-                  activeColor: Colors.blue,
-                ),
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 16),
-                  child: Divider(),
-                ),
-                Row(
+              // ---- Footer tombol (selalu terlihat) ----
+              const Divider(height: 1),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(28, 16, 28, 20),
+                child: Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
                     OutlinedButton(
-                      onPressed: () => Navigator.of(context).pop(),
+                      onPressed:
+                          _isSaving ? null : () => Navigator.of(context).pop(),
                       style: OutlinedButton.styleFrom(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 20,
+                          horizontal: 22,
                           vertical: 14,
                         ),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(10),
                         ),
                       ),
                       child: Text(
@@ -762,12 +1205,13 @@ class _AddAnnouncementDialogState extends State<AddAnnouncementDialog> {
                     ElevatedButton(
                       onPressed: _isSaving ? null : _saveAnnouncement,
                       style: ElevatedButton.styleFrom(
+                        elevation: 0,
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 20,
+                          horizontal: 22,
                           vertical: 14,
                         ),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(10),
                         ),
                         backgroundColor: Colors.blue,
                         foregroundColor: Colors.white,
@@ -790,8 +1234,8 @@ class _AddAnnouncementDialogState extends State<AddAnnouncementDialog> {
                     ),
                   ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
