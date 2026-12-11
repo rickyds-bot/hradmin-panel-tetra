@@ -502,7 +502,7 @@ class _WebDashboardPageState extends State<WebDashboardPage> {
               children: [
                 _buildSubNavItem(7, 'Laporan Karyawan'),
                 _buildSubNavItem(8, 'Laporan Kehadiran'),
-                _buildSubNavItem(9, 'Laporan Cuti'),
+                _buildSubNavItem(9, 'Laporan Cuti/Izin'),
                 _buildSubNavItem(10, 'Laporan Lembur'),
               ],
             ),
